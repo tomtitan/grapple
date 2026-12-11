@@ -1,0 +1,92 @@
+// SPDX-FileCopyrightText: 2026 Thomas Pinske
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include <QList>
+#include <QPoint>
+#include <QString>
+#include <QStringList>
+
+class QWidget;
+
+// Thin wrapper around the Windows shell (context menus, recycle bin, file operations,
+// Quick Access). On other platforms portable fallbacks are used where possible.
+namespace ShellIntegration {
+
+// Entry of an additional (non-shell) menu item that is merged into a shell context menu.
+struct MenuEntry
+{
+    int id = 0;                   // > 0, returned in ContextMenuResult::extraId
+    QString text;                 // '&' marks the accelerator
+    bool checked = false;
+    bool enabled = true;
+    bool separator = false;
+    QList<MenuEntry> children;    // non-empty -> sub menu
+
+    static MenuEntry action(int id, const QString &text, bool checked = false, bool enabled = true)
+    {
+        MenuEntry e; e.id = id; e.text = text; e.checked = checked; e.enabled = enabled; return e;
+    }
+    static MenuEntry submenu(const QString &text, const QList<MenuEntry> &children)
+    {
+        MenuEntry e; e.text = text; e.children = children; return e;
+    }
+    static MenuEntry sep() { MenuEntry e; e.separator = true; return e; }
+};
+
+struct ContextMenuResult
+{
+    enum Kind {
+        Unsupported, // no shell context menu available -> caller shows its own menu
+        Cancelled,
+        Executed,    // a shell command was executed
+        Rename,      // user chose "Umbenennen" -> caller starts inline editing
+        Navigate,    // "Öffnen" on a folder -> caller navigates into it
+        NewWindow,   // "In neuem Fenster öffnen"
+        Extra        // one of the extra entries was chosen (extraId)
+    };
+    Kind kind = Cancelled;
+    int extraId = 0;
+    QString verb;
+};
+
+// Classic Explorer context menu for one or more items (all in the same folder).
+// 'atCursor' uses the current mouse position, otherwise 'globalPos' (logical Qt coordinates).
+ContextMenuResult showItemMenu(QWidget *owner, const QStringList &paths, const QPoint &globalPos,
+                               bool atCursor, bool canRename,
+                               const QList<MenuEntry> &extraTop = {});
+
+// Context menu for the folder background (empty area). 'extraTop' entries are inserted at the top.
+ContextMenuResult showBackgroundMenu(QWidget *owner, const QString &folder, const QPoint &globalPos,
+                                     bool atCursor, const QList<MenuEntry> &extraTop);
+
+// Must be called from the owner's nativeEvent() so that shell sub menus ("Senden an",
+// "Öffnen mit", "Neu") are populated while a context menu is shown.
+bool handleNativeMenuMessage(void *message, qintptr *result);
+
+// Opens a file with its associated application. Returns false and sets 'error' on failure.
+bool openFile(QWidget *owner, const QString &path, QString *error = nullptr);
+
+// Deletes items. toRecycleBin = true moves them to the recycle bin, otherwise they are removed permanently.
+bool deleteItems(QWidget *owner, const QStringList &paths, bool toRecycleBin);
+
+// Copies or moves items into 'targetFolder' (with shell progress dialog and collision handling).
+bool copyItems(QWidget *owner, const QStringList &paths, const QString &targetFolder, bool move);
+
+// Invokes a shell verb (e.g. "properties") on the given items without showing a menu.
+bool invokeVerb(QWidget *owner, const QStringList &paths, const char *verb);
+
+// Shows the Windows properties dialog for the items.
+void showProperties(QWidget *owner, const QStringList &paths);
+
+// Folders pinned to Quick Access in Windows Explorer. Blocking; call from a worker thread.
+QStringList quickAccessPinnedFolders();
+
+// Puts the files on the clipboard like Explorer does (Ctrl+C / Ctrl+X).
+void setClipboardFiles(const QStringList &paths, bool cut);
+
+// Reads files from the clipboard. 'cut' tells whether they were cut (move) or copied.
+QStringList clipboardFiles(bool *cut);
+
+} // namespace ShellIntegration

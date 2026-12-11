@@ -1,0 +1,28 @@
+#include <windows.h>
+
+IDI_ICON1 ICON "grapple.ico"
+1 RT_MANIFEST "grapple.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040704B0"
+        BEGIN
+            VALUE "FileDescription", "Grapple - Dateimanager"
+            VALUE "FileVersion", "1.0.0"
+            VALUE "LegalCopyright", "Copyright (c) 2026 Thomas Pinske. MIT License."
+            VALUE "ProductName", "Grapple"
+            VALUE "ProductVersion", "1.0.0"
+            VALUE "OriginalFilename", "Grapple.exe"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x407, 1200
+    END
+END

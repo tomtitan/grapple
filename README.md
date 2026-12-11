@@ -1,0 +1,171 @@
+# Grapple
+
+<p align="center"><img src="resources/grapple.png" alt="Grapple logo" width="96"></p>
+
+Grapple is a lightweight file manager for Windows, built as a replacement for Windows Explorer.
+It is written in C++17 with Qt 6 Widgets and integrates directly with the Windows Shell
+(context menus, Recycle Bin, Quick Access, clipboard, file properties).
+
+> **Note:** The user interface is currently in German.
+
+> **AI-assisted development:** This project was created with the help of AI (Anthropic Claude).
+> Code, build scripts and documentation were generated and refined in collaboration with an AI assistant
+> and reviewed by a human developer.
+
+---
+
+## Features
+
+### Navigation
+- **Navigation pane (left):** "Quick Access" (the folders pinned in Windows Explorer) and "This PC" with all drives as an expandable tree. Subfolders load lazily on expand.
+- **Tree sync:** the tree follows the content pane. Changing folders expands the path and selects the current folder.
+- **Address bar:** breadcrumb with subfolder drop-down menus (›). Clicking the empty area, `Alt+D`, `Ctrl+L` or `F4` switches to text input with auto-completion and environment variable expansion (e.g. `%USERPROFILE%`).
+- **History:** Back/Forward via `Alt+Left` / `Alt+Right`, `Backspace` and mouse buttons 4/5. `Alt+Up` goes to the parent folder.
+
+### Views
+- **List** (names only), **Details** (name, date modified, type, size; optional date created and attributes), **Icons** (with image thumbnails).
+- Icon size 32–256 px via slider or `Ctrl+Mouse wheel`.
+- File extensions are always shown.
+- Thumbnails load asynchronously in a thread pool and are cached.
+
+### Sorting, grouping, filtering
+- Sort by any column, ascending or descending (column header or menu).
+- "Folders first" or mixed with files.
+- Natural sort order ("File 2" before "File 10").
+- Grouping (Details view) by date modified, type, size, date created or attributes. Clicking a group header selects the whole group.
+- Show/hide hidden items (`Ctrl+H`) and protected operating system files.
+
+### File operations
+- Double-click / `Enter` opens files with the associated application; folders and shortcuts to folders open inside Grapple.
+- Native **Windows Shell context menu** including shell extensions ("Send to", "Open with", "New", …). The background menu adds View / Sort / Group entries.
+- `Del` moves to the Recycle Bin, `Shift+Del` deletes permanently (with confirmation).
+- Cut / Copy / Paste compatible with Windows Explorer.
+- Drag & drop, including onto tree nodes.
+- Rename (`F2`), New folder (`Ctrl+Shift+N`), Properties (`Alt+Enter`), Copy as path (`Ctrl+Shift+C`).
+- Automatic refresh when the folder content changes.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `Alt+Left`, `Backspace` | Back |
+| `Alt+Right` | Forward |
+| `Alt+Up` | Up one level |
+| `F5`, `Ctrl+R` | Refresh |
+| `Alt+D`, `Ctrl+L`, `F4` | Edit address bar |
+| `Ctrl+N` | New window |
+| `Ctrl+W` | Close window |
+| `Ctrl+Shift+N` | New folder |
+| `F2` | Rename |
+| `Del` | Delete (Recycle Bin) |
+| `Shift+Del` | Delete permanently |
+| `Alt+Enter` | Properties |
+| `Ctrl+X` / `Ctrl+C` / `Ctrl+V` | Cut / Copy / Paste |
+| `Ctrl+A` | Select all |
+| `Ctrl+Shift+C` | Copy as path |
+| `Ctrl+Shift+1` / `2` / `3` | List / Details / Icons view |
+| `Ctrl+H` | Show/hide hidden items |
+| `Ctrl+Mouse wheel` | Change icon size |
+
+All shortcuts are also listed in the app under *Hilfe → Tastenkürzel* (Help → Keyboard shortcuts).
+
+---
+
+## Requirements
+
+| Component | Version |
+|---|---|
+| OS | Windows 10 or 11 (64-bit) |
+| Qt | 6.x with the Widgets module (developed with Qt 6.12.0) |
+| Compiler | C++17 compiler for Windows; developed with **llvm-mingw** (Clang) |
+| CMake | 3.21 or newer |
+| Generator | Ninja (recommended) |
+
+Windows libraries linked: `shell32`, `ole32`, `oleaut32`, `uuid`, `shlwapi`, `comctl32`.
+
+---
+
+## Building
+
+### Option 1: `build.cmd` (recommended)
+
+```
+build.cmd            (Release)
+build.cmd Debug
+```
+
+The script configures, builds and deploys the application. It expects this tool layout:
+
+| Component | Path |
+|---|---|
+| Qt kit | `C:\workspaces\tools\qt\6.12.0\llvm-mingw_64` |
+| Compiler | `C:\workspaces\tools\qt\Tools\llvm-mingw2217_64` (fallback `llvm-mingw1706_64`) |
+| CMake | `C:\workspaces\tools\qt\Tools\CMake_64` |
+| Ninja | `C:\workspaces\tools\qt\Tools\Ninja` |
+
+Adjust `QT_ROOT`, `QT_KIT` and `COMPILER_DIR` at the top of `build.cmd` if your Qt installation lives elsewhere.
+
+Output: `build\Release\Grapple.exe` (or `build\Debug\Grapple.exe`) together with the Qt DLLs (via `windeployqt`) and the llvm-mingw runtime (`libc++.dll`, `libunwind.dll`, `libwinpthread-1.dll`).
+
+### Option 2: Qt Creator
+
+1. Open `CMakeLists.txt` in Qt Creator.
+2. Select the kit **"Desktop Qt 6.12.0 llvm-mingw 64-bit"** (or another Qt 6 kit).
+3. Build and run.
+
+### Option 3: Manual CMake
+
+```
+cmake -S . -B build\Release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=<path-to-qt-kit>
+cmake --build build\Release --parallel
+windeployqt --no-translations build\Release\Grapple.exe
+```
+
+---
+
+## Usage
+
+```
+Grapple.exe                  Opens the last visited folder
+Grapple.exe "C:\Path"        Opens the given folder
+Grapple.exe "Dieser PC"      Opens "This PC"
+```
+
+Settings (view mode, sorting, columns, window geometry, last folder) are stored in the registry under
+`HKCU\Software\Grapple\Grapple`.
+
+---
+
+## Project structure
+
+```
+grapple/
+├── CMakeLists.txt
+├── build.cmd               Build script (Qt + llvm-mingw + Ninja)
+├── resources/              Icon, application manifest, Windows resource file, Qt resources
+└── src/                    Source code
+```
+
+| File | Responsibility |
+|---|---|
+| `main.cpp` | Entry point, application metadata, optional start folder argument |
+| `mainwindow.*` | Main window, actions, menus, navigation/history, tree ↔ content synchronisation |
+| `foldermodel.*` | Folder content model: filtering, sorting, two-level grouping, rename, drag & drop |
+| `navigationmodel.*` | "Quick Access" / "This PC" tree, lazy loading of subfolders |
+| `directoryreader.*` | Folder enumeration incl. Windows attributes (`FindFirstFileExW`), type names, drives |
+| `shellintegration.*` | Windows Shell: context menus (`IContextMenu2/3`), Recycle Bin / copy (`SHFileOperationW`), open, properties, Quick Access, clipboard |
+| `thumbnailprovider.*` | Asynchronous image thumbnails (thread pool) with cache |
+| `addressbar.*` | Breadcrumb address bar |
+| `fileviews.*` | Details / List / Icons views, rename editor |
+| `fileentry.h` | Data structure for a single file entry |
+| `pathutil.h` | Path helper functions |
+
+---
+
+## License
+
+Grapple is released under the [MIT License](LICENSE).
+
+Grapple uses [Qt 6](https://www.qt.io/), which is available under the LGPL v3. Qt is linked dynamically,
+so the Qt libraries can be replaced by the user. When distributing binaries, include the Qt license texts
+and state where the Qt source code can be obtained.

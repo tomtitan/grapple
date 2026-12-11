@@ -1,0 +1,655 @@
+// SPDX-FileCopyrightText: 2026 Thomas Pinske
+// SPDX-License-Identifier: MIT
+
+#include "shellintegration.h"
+#include "pathutil.h"
+
+#include <QClipboard>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QMessageBox>
+#include <QMimeData>
+#include <QScreen>
+#include <QUrl>
+#include <QWidget>
+
+#include <cstring>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <shlobj.h>
+#include <shobjidl.h>
+#include <shellapi.h>
+#include <shlwapi.h>
+#include <string>
+#include <vector>
+#endif
+
+namespace ShellIntegration {
+
+namespace {
+
+const char *const kDropEffectMime = "application/x-qt-windows-mime;value=\"Preferred DropEffect\"";
+
+#ifdef Q_OS_WIN
+
+// Minimal COM smart pointer (avoids a dependency on WRL/ATL, which MinGW may lack).
+template <class T>
+class ComPtr
+{
+public:
+    ComPtr() = default;
+    explicit ComPtr(T *p) : m_p(p) {}
+    ~ComPtr() { reset(); }
+    ComPtr(const ComPtr &) = delete;
+    ComPtr &operator=(const ComPtr &) = delete;
+    void reset() { if (m_p) { m_p->Release(); m_p = nullptr; } }
+    T **put() { reset(); return &m_p; }
+    void **putVoid() { return reinterpret_cast<void **>(put()); }
+    T *get() const { return m_p; }
+    T *operator->() const { return m_p; }
+    explicit operator bool() const { return m_p != nullptr; }
+private:
+    T *m_p = nullptr;
+};
+
+// GUIDs defined locally so that no special import library is needed.
+const GUID kBHID_EnumItems = {0x94f60519, 0x2850, 0x4924, {0xaa, 0x5a, 0xd1, 0x5e, 0x84, 0x86, 0x80, 0x39}};
+const GUID kBHID_SFUIObject = {0x3981e225, 0xf559, 0x11d3, {0x8e, 0x3a, 0x00, 0xc0, 0x4f, 0x68, 0x37, 0xd5}};
+
+constexpr UINT kShellFirst = 1;
+constexpr UINT kShellLast = 0x6FFF;
+constexpr UINT kExtraBase = 0x7000;
+
+IContextMenu2 *g_menu2 = nullptr;
+IContextMenu3 *g_menu3 = nullptr;
+
+struct PidlList
+{
+    std::vector<PIDLIST_ABSOLUTE> items;
+    ~PidlList() { for (auto p : items) CoTaskMemFree(p); }
+};
+
+std::wstring toW(const QString &s)
+{
+    return PathUtil::toNative(s).toStdWString();
+}
+
+HWND hwndOf(QWidget *w)
+{
+    return w ? reinterpret_cast<HWND>(w->window()->winId()) : nullptr;
+}
+
+PIDLIST_ABSOLUTE parsePath(const QString &path)
+{
+    PIDLIST_ABSOLUTE pidl = nullptr;
+    SFGAOF sfgao = 0;
+    const std::wstring w = toW(path);
+    if (FAILED(SHParseDisplayName(w.c_str(), nullptr, &pidl, 0, &sfgao)))
+        return nullptr;
+    return pidl;
+}
+
+POINT menuPoint(QWidget *owner, const QPoint &globalPos, bool atCursor)
+{
+    POINT pt{};
+    if (atCursor && GetCursorPos(&pt))
+        return pt;
+    // Convert logical Qt coordinates into physical screen coordinates.
+    QScreen *screen = owner ? owner->screen() : QGuiApplication::primaryScreen();
+    const qreal dpr = screen ? screen->devicePixelRatio() : 1.0;
+    const QPoint origin = screen ? screen->geometry().topLeft() : QPoint();
+    pt.x = LONG(origin.x() + (globalPos.x() - origin.x()) * dpr);
+    pt.y = LONG(origin.y() + (globalPos.y() - origin.y()) * dpr);
+    return pt;
+}
+
+void insertEntry(HMENU menu, UINT pos, const MenuEntry &e)
+{
+    if (e.separator) {
+        InsertMenuW(menu, pos, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
+        return;
+    }
+    const std::wstring text = e.text.toStdWString();
+    const UINT state = e.enabled ? 0 : MF_GRAYED;
+    if (!e.children.isEmpty()) {
+        HMENU sub = CreatePopupMenu();
+        UINT i = 0;
+        for (const MenuEntry &c : e.children)
+            insertEntry(sub, i++, c);
+        InsertMenuW(menu, pos, MF_BYPOSITION | MF_POPUP | MF_STRING | state,
+                    reinterpret_cast<UINT_PTR>(sub), text.c_str());
+        return;
+    }
+    InsertMenuW(menu, pos, MF_BYPOSITION | MF_STRING | state | (e.checked ? MF_CHECKED : 0),
+                kExtraBase + UINT(e.id), text.c_str());
+}
+
+QString verbOf(IContextMenu *cm, UINT offset)
+{
+    wchar_t buf[260] = {};
+    if (SUCCEEDED(cm->GetCommandString(offset, GCS_VERBW, nullptr, reinterpret_cast<LPSTR>(buf), 259)))
+        return QString::fromWCharArray(buf);
+    return QString();
+}
+
+void invokeCommand(QWidget *owner, IContextMenu *cm, UINT offset, POINT pt, const QString &directory)
+{
+    const std::wstring dir = toW(directory);
+    CMINVOKECOMMANDINFOEX info{};
+    info.cbSize = sizeof(info);
+    info.fMask = CMIC_MASK_UNICODE | CMIC_MASK_PTINVOKE;
+    if (GetKeyState(VK_CONTROL) < 0)
+        info.fMask |= CMIC_MASK_CONTROL_DOWN;
+    if (GetKeyState(VK_SHIFT) < 0)
+        info.fMask |= CMIC_MASK_SHIFT_DOWN;
+    info.hwnd = hwndOf(owner);
+    info.lpVerb = MAKEINTRESOURCEA(offset);
+    info.lpVerbW = MAKEINTRESOURCEW(offset);
+    info.lpDirectoryW = directory.isEmpty() ? nullptr : dir.c_str();
+    info.nShow = SW_SHOWNORMAL;
+    info.ptInvoke = pt;
+    cm->InvokeCommand(reinterpret_cast<LPCMINVOKECOMMANDINFO>(&info));
+}
+
+ContextMenuResult runMenu(QWidget *owner, IContextMenu *cm, POINT pt, UINT flags,
+                          const QList<MenuEntry> &extraTop, bool interceptOpen, bool canRename,
+                          const QString &directory)
+{
+    ContextMenuResult result;
+    HMENU menu = CreatePopupMenu();
+    if (FAILED(cm->QueryContextMenu(menu, 0, kShellFirst, kShellLast, flags))) {
+        DestroyMenu(menu);
+        result.kind = ContextMenuResult::Unsupported;
+        return result;
+    }
+
+    if (!extraTop.isEmpty()) {
+        UINT pos = 0;
+        for (const MenuEntry &e : extraTop)
+            insertEntry(menu, pos++, e);
+        if (GetMenuItemCount(menu) > int(pos))
+            InsertMenuW(menu, pos, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
+    }
+
+    // Keep the IContextMenu2/3 interfaces alive while the menu is open so that
+    // owner-drawn and lazily filled sub menus work (see handleNativeMenuMessage).
+    ComPtr<IContextMenu3> cm3;
+    ComPtr<IContextMenu2> cm2;
+    if (SUCCEEDED(cm->QueryInterface(IID_IContextMenu3, cm3.putVoid())))
+        g_menu3 = cm3.get();
+    else if (SUCCEEDED(cm->QueryInterface(IID_IContextMenu2, cm2.putVoid())))
+        g_menu2 = cm2.get();
+
+    HWND hwnd = hwndOf(owner);
+    SetForegroundWindow(hwnd);
+    const UINT cmd = UINT(TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, hwnd, nullptr));
+    g_menu3 = nullptr;
+    g_menu2 = nullptr;
+
+    if (cmd == 0) {
+        result.kind = ContextMenuResult::Cancelled;
+    } else if (cmd >= kExtraBase) {
+        result.kind = ContextMenuResult::Extra;
+        result.extraId = int(cmd - kExtraBase);
+    } else {
+        const UINT offset = cmd - kShellFirst;
+        result.verb = verbOf(cm, offset);
+        const QString verb = result.verb.toLower();
+        if (canRename && verb == QLatin1String("rename")) {
+            result.kind = ContextMenuResult::Rename;
+        } else if (interceptOpen && (verb == QLatin1String("open") || verb == QLatin1String("explore"))) {
+            result.kind = ContextMenuResult::Navigate;
+        } else if (interceptOpen && verb == QLatin1String("opennewwindow")) {
+            result.kind = ContextMenuResult::NewWindow;
+        } else {
+            invokeCommand(owner, cm, offset, pt, directory);
+            result.kind = ContextMenuResult::Executed;
+        }
+    }
+    DestroyMenu(menu);
+    return result;
+}
+
+// Creates the IContextMenu for items that share the same parent folder.
+bool itemContextMenu(QWidget *owner, const QStringList &paths, PidlList &pidls, ComPtr<IContextMenu> &cm)
+{
+    for (const QString &p : paths) {
+        PIDLIST_ABSOLUTE pidl = parsePath(p);
+        if (pidl)
+            pidls.items.push_back(pidl);
+    }
+    if (pidls.items.empty())
+        return false;
+
+    ComPtr<IShellFolder> parent;
+    PCUITEMID_CHILD firstChild = nullptr;
+    if (FAILED(SHBindToParent(pidls.items.front(), IID_IShellFolder, parent.putVoid(), &firstChild)))
+        return false;
+
+    std::vector<PCUITEMID_CHILD> children;
+    children.reserve(pidls.items.size());
+    children.push_back(firstChild);
+    for (size_t i = 1; i < pidls.items.size(); ++i)
+        children.push_back(ILFindLastID(pidls.items[i]));
+
+    return SUCCEEDED(parent->GetUIObjectOf(hwndOf(owner), UINT(children.size()), children.data(),
+                                           IID_IContextMenu, nullptr, cm.putVoid()));
+}
+
+bool runFileOperation(QWidget *owner, UINT func, const QStringList &paths, const QString &target, FILEOP_FLAGS flags)
+{
+    if (paths.isEmpty())
+        return false;
+    std::wstring from;
+    for (const QString &p : paths) {
+        from += toW(p);
+        from.push_back(L'\0');
+    }
+    from.push_back(L'\0');
+    std::wstring to;
+    if (!target.isEmpty()) {
+        to = toW(target);
+        to.push_back(L'\0');
+        to.push_back(L'\0');
+    }
+    SHFILEOPSTRUCTW op{};
+    op.hwnd = hwndOf(owner);
+    op.wFunc = func;
+    op.pFrom = from.c_str();
+    op.pTo = to.empty() ? nullptr : to.c_str();
+    op.fFlags = flags;
+    const int rc = SHFileOperationW(&op);
+    return rc == 0 && !op.fAnyOperationsAborted;
+}
+
+#else // !Q_OS_WIN
+
+bool copyRecursively(const QString &src, const QString &dst)
+{
+    QFileInfo fi(src);
+    if (fi.isDir()) {
+        if (!QDir().mkpath(dst))
+            return false;
+        const QStringList entries = QDir(src).entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+        for (const QString &e : entries) {
+            if (!copyRecursively(PathUtil::join(src, e), PathUtil::join(dst, e)))
+                return false;
+        }
+        return true;
+    }
+    return QFile::copy(src, dst);
+}
+
+QString uniqueTarget(const QString &folder, const QString &name)
+{
+    QString candidate = PathUtil::join(folder, name);
+    int n = 2;
+    while (QFileInfo::exists(candidate))
+        candidate = PathUtil::join(folder, QStringLiteral("%1 (%2)").arg(name).arg(n++));
+    return candidate;
+}
+
+#endif
+
+} // namespace
+
+ContextMenuResult showItemMenu(QWidget *owner, const QStringList &paths, const QPoint &globalPos,
+                               bool atCursor, bool canRename, const QList<MenuEntry> &extraTop)
+{
+#ifdef Q_OS_WIN
+    PidlList pidls;
+    ComPtr<IContextMenu> cm;
+    if (!itemContextMenu(owner, paths, pidls, cm)) {
+        ContextMenuResult r;
+        r.kind = ContextMenuResult::Unsupported;
+        return r;
+    }
+    UINT flags = CMF_NORMAL | CMF_EXPLORE | CMF_ITEMMENU;
+    if (canRename)
+        flags |= CMF_CANRENAME;
+    if (GetKeyState(VK_SHIFT) < 0)
+        flags |= CMF_EXTENDEDVERBS;
+
+    bool singleFolder = false;
+    if (paths.size() == 1) {
+        const QFileInfo fi(paths.first());
+        singleFolder = fi.isDir();
+    }
+    return runMenu(owner, cm.get(), menuPoint(owner, globalPos, atCursor), flags, extraTop, singleFolder,
+                   canRename, PathUtil::parentOf(paths.first()));
+#else
+    Q_UNUSED(owner) Q_UNUSED(paths) Q_UNUSED(globalPos) Q_UNUSED(atCursor) Q_UNUSED(canRename) Q_UNUSED(extraTop)
+    ContextMenuResult r;
+    r.kind = ContextMenuResult::Unsupported;
+    return r;
+#endif
+}
+
+ContextMenuResult showBackgroundMenu(QWidget *owner, const QString &folder, const QPoint &globalPos,
+                                     bool atCursor, const QList<MenuEntry> &extraTop)
+{
+#ifdef Q_OS_WIN
+    ContextMenuResult unsupported;
+    unsupported.kind = ContextMenuResult::Unsupported;
+    if (folder.isEmpty())
+        return unsupported;
+
+    PidlList pidls;
+    PIDLIST_ABSOLUTE pidl = parsePath(folder);
+    if (!pidl)
+        return unsupported;
+    pidls.items.push_back(pidl);
+
+    ComPtr<IShellFolder> desktop;
+    if (FAILED(SHGetDesktopFolder(desktop.put())))
+        return unsupported;
+    ComPtr<IShellFolder> shellFolder;
+    if (FAILED(desktop->BindToObject(pidl, nullptr, IID_IShellFolder, shellFolder.putVoid())))
+        return unsupported;
+    ComPtr<IContextMenu> cm;
+    if (FAILED(shellFolder->CreateViewObject(hwndOf(owner), IID_IContextMenu, cm.putVoid())))
+        return unsupported;
+
+    UINT flags = CMF_NORMAL | CMF_EXPLORE;
+    if (GetKeyState(VK_SHIFT) < 0)
+        flags |= CMF_EXTENDEDVERBS;
+    return runMenu(owner, cm.get(), menuPoint(owner, globalPos, atCursor), flags, extraTop, false, false, folder);
+#else
+    Q_UNUSED(owner) Q_UNUSED(folder) Q_UNUSED(globalPos) Q_UNUSED(atCursor) Q_UNUSED(extraTop)
+    ContextMenuResult r;
+    r.kind = ContextMenuResult::Unsupported;
+    return r;
+#endif
+}
+
+bool handleNativeMenuMessage(void *message, qintptr *result)
+{
+#ifdef Q_OS_WIN
+    if (!g_menu2 && !g_menu3)
+        return false;
+    MSG *msg = static_cast<MSG *>(message);
+    switch (msg->message) {
+    case WM_INITMENUPOPUP:
+    case WM_DRAWITEM:
+    case WM_MEASUREITEM:
+    case WM_MENUCHAR:
+        if (g_menu3) {
+            LRESULT lr = 0;
+            if (SUCCEEDED(g_menu3->HandleMenuMsg2(msg->message, msg->wParam, msg->lParam, &lr))) {
+                if (result)
+                    *result = lr;
+                return true;
+            }
+        } else if (g_menu2 && msg->message != WM_MENUCHAR) {
+            if (SUCCEEDED(g_menu2->HandleMenuMsg(msg->message, msg->wParam, msg->lParam))) {
+                if (result)
+                    *result = 0;
+                return true;
+            }
+        }
+        break;
+    default:
+        break;
+    }
+    return false;
+#else
+    Q_UNUSED(message) Q_UNUSED(result)
+    return false;
+#endif
+}
+
+bool openFile(QWidget *owner, const QString &path, QString *error)
+{
+#ifdef Q_OS_WIN
+    const std::wstring file = toW(path);
+    const std::wstring dir = toW(PathUtil::parentOf(path));
+    SHELLEXECUTEINFOW sei{};
+    sei.cbSize = sizeof(sei);
+    sei.fMask = SEE_MASK_INVOKEIDLIST | SEE_MASK_FLAG_NO_UI;
+    sei.hwnd = hwndOf(owner);
+    sei.lpFile = file.c_str();
+    sei.lpDirectory = dir.empty() ? nullptr : dir.c_str();
+    sei.nShow = SW_SHOWNORMAL;
+    if (ShellExecuteExW(&sei))
+        return true;
+    const DWORD err = GetLastError();
+    if (err == ERROR_NO_ASSOCIATION) {
+        // Let Windows ask which program should be used ("Öffnen mit").
+        OPENASINFO oai{};
+        oai.pcszFile = file.c_str();
+        oai.oaifInFlags = OAIF_ALLOW_REGISTRATION | OAIF_REGISTER_EXT | OAIF_EXEC;
+        if (SUCCEEDED(SHOpenWithDialog(hwndOf(owner), &oai)))
+            return true;
+    }
+    if (err == ERROR_CANCELLED)
+        return true;
+    if (error) {
+        wchar_t *buf = nullptr;
+        FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                       nullptr, err, 0, reinterpret_cast<LPWSTR>(&buf), 0, nullptr);
+        *error = buf ? QString::fromWCharArray(buf).trimmed() : QStringLiteral("Fehler %1").arg(err);
+        if (buf)
+            LocalFree(buf);
+    }
+    return false;
+#else
+    Q_UNUSED(owner)
+    if (QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
+        return true;
+    if (error)
+        *error = QStringLiteral("Für diese Datei ist keine Anwendung zugeordnet.");
+    return false;
+#endif
+}
+
+bool deleteItems(QWidget *owner, const QStringList &paths, bool toRecycleBin)
+{
+#ifdef Q_OS_WIN
+    // Without FOF_NOCONFIRMATION the shell asks before deleting permanently, exactly like Explorer.
+    const FILEOP_FLAGS flags = toRecycleBin ? FILEOP_FLAGS(FOF_ALLOWUNDO | FOF_WANTNUKEWARNING) : FILEOP_FLAGS(0);
+    return runFileOperation(owner, FO_DELETE, paths, QString(), flags);
+#else
+    if (paths.isEmpty())
+        return false;
+    if (!toRecycleBin) {
+        const QString question = paths.size() == 1
+            ? QStringLiteral("Möchten Sie \"%1\" endgültig löschen?").arg(PathUtil::fileName(paths.first()))
+            : QStringLiteral("Möchten Sie diese %1 Elemente endgültig löschen?").arg(paths.size());
+        if (QMessageBox::warning(owner, QStringLiteral("Endgültig löschen"), question,
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+            return false;
+    }
+    bool ok = true;
+    for (const QString &p : paths) {
+        if (toRecycleBin) {
+            ok &= QFile::moveToTrash(p);
+        } else if (QFileInfo(p).isDir()) {
+            ok &= QDir(p).removeRecursively();
+        } else {
+            ok &= QFile::remove(p);
+        }
+    }
+    return ok;
+#endif
+}
+
+bool copyItems(QWidget *owner, const QStringList &paths, const QString &targetFolder, bool move)
+{
+    if (paths.isEmpty() || targetFolder.isEmpty())
+        return false;
+#ifdef Q_OS_WIN
+    bool sameFolder = false;
+    for (const QString &p : paths) {
+        if (PathUtil::equals(PathUtil::parentOf(p), targetFolder))
+            sameFolder = true;
+    }
+    if (move && sameFolder)
+        return false; // moving onto itself is a no-op
+    FILEOP_FLAGS flags = FOF_ALLOWUNDO;
+    if (sameFolder)
+        flags |= FOF_RENAMEONCOLLISION; // "Datei - Kopie.txt" like Explorer
+    return runFileOperation(owner, move ? FO_MOVE : FO_COPY, paths, targetFolder, flags);
+#else
+    Q_UNUSED(owner)
+    bool ok = true;
+    for (const QString &p : paths) {
+        const QString name = PathUtil::fileName(p);
+        if (move) {
+            if (PathUtil::equals(PathUtil::parentOf(p), targetFolder))
+                continue;
+            ok &= QFile::rename(p, uniqueTarget(targetFolder, name));
+        } else {
+            ok &= copyRecursively(p, uniqueTarget(targetFolder, name));
+        }
+    }
+    return ok;
+#endif
+}
+
+bool invokeVerb(QWidget *owner, const QStringList &paths, const char *verb)
+{
+#ifdef Q_OS_WIN
+    PidlList pidls;
+    ComPtr<IContextMenu> cm;
+    if (!itemContextMenu(owner, paths, pidls, cm))
+        return false;
+    HMENU menu = CreatePopupMenu();
+    cm->QueryContextMenu(menu, 0, kShellFirst, kShellLast, CMF_NORMAL);
+    const std::wstring verbW = QString::fromLatin1(verb).toStdWString();
+    CMINVOKECOMMANDINFOEX info{};
+    info.cbSize = sizeof(info);
+    info.fMask = CMIC_MASK_UNICODE;
+    info.hwnd = hwndOf(owner);
+    info.lpVerb = verb;
+    info.lpVerbW = verbW.c_str();
+    info.nShow = SW_SHOWNORMAL;
+    const HRESULT hr = cm->InvokeCommand(reinterpret_cast<LPCMINVOKECOMMANDINFO>(&info));
+    DestroyMenu(menu);
+    return SUCCEEDED(hr);
+#else
+    Q_UNUSED(owner) Q_UNUSED(paths) Q_UNUSED(verb)
+    return false;
+#endif
+}
+
+void showProperties(QWidget *owner, const QStringList &paths)
+{
+    if (paths.isEmpty())
+        return;
+#ifdef Q_OS_WIN
+    if (paths.size() == 1) {
+        const std::wstring p = toW(paths.first());
+        SHObjectProperties(hwndOf(owner), SHOP_FILEPATH, p.c_str(), nullptr);
+        return;
+    }
+    invokeVerb(owner, paths, "properties");
+#else
+    const QFileInfo fi(paths.first());
+    QMessageBox::information(owner, QStringLiteral("Eigenschaften"),
+                             QStringLiteral("%1\n\nGröße: %2 Bytes\nGeändert: %3")
+                                 .arg(PathUtil::toNative(fi.absoluteFilePath()))
+                                 .arg(fi.size())
+                                 .arg(fi.lastModified().toString(QStringLiteral("dd.MM.yyyy HH:mm"))));
+#endif
+}
+
+QStringList quickAccessPinnedFolders()
+{
+    QStringList pinned;
+#ifdef Q_OS_WIN
+    QStringList all;
+    const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    {
+        ComPtr<IShellItem> quickAccess;
+        if (SUCCEEDED(SHCreateItemFromParsingName(L"shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}", nullptr,
+                                                  IID_IShellItem, quickAccess.putVoid()))) {
+            ComPtr<IEnumShellItems> items;
+            if (SUCCEEDED(quickAccess->BindToHandler(nullptr, kBHID_EnumItems, IID_IEnumShellItems, items.putVoid()))) {
+                IShellItem *raw = nullptr;
+                while (items->Next(1, &raw, nullptr) == S_OK) {
+                    ComPtr<IShellItem> item(raw);
+                    SFGAOF attrs = 0;
+                    item->GetAttributes(SFGAO_FOLDER | SFGAO_FILESYSTEM, &attrs);
+                    if ((attrs & (SFGAO_FOLDER | SFGAO_FILESYSTEM)) != (SFGAO_FOLDER | SFGAO_FILESYSTEM))
+                        continue;
+                    PWSTR fsPath = nullptr;
+                    if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &fsPath)) || !fsPath)
+                        continue;
+                    const QString path = PathUtil::normalize(QString::fromWCharArray(fsPath));
+                    CoTaskMemFree(fsPath);
+                    if (!QFileInfo(path).isDir())
+                        continue;
+                    all << path;
+
+                    // Pinned items offer the verb "unpinfromhome" ("Von Schnellzugriff lösen"),
+                    // frequently used ones only "pintohome".
+                    ComPtr<IContextMenu> cm;
+                    if (FAILED(item->BindToHandler(nullptr, kBHID_SFUIObject, IID_IContextMenu, cm.putVoid())))
+                        continue;
+                    HMENU menu = CreatePopupMenu();
+                    if (SUCCEEDED(cm->QueryContextMenu(menu, 0, kShellFirst, kShellLast, CMF_NORMAL))) {
+                        const int count = GetMenuItemCount(menu);
+                        for (int i = 0; i < count; ++i) {
+                            const UINT id = GetMenuItemID(menu, i);
+                            if (id == UINT(-1) || id < kShellFirst || id > kShellLast)
+                                continue;
+                            if (verbOf(cm.get(), id - kShellFirst).compare(QLatin1String("unpinfromhome"), Qt::CaseInsensitive) == 0) {
+                                pinned << path;
+                                break;
+                            }
+                        }
+                    }
+                    DestroyMenu(menu);
+                }
+            }
+        }
+    }
+    if (SUCCEEDED(init))
+        CoUninitialize();
+    if (pinned.isEmpty())
+        pinned = all; // pin state could not be determined -> show everything from Quick Access
+#endif
+    return pinned;
+}
+
+void setClipboardFiles(const QStringList &paths, bool cut)
+{
+    auto *mime = new QMimeData;
+    QList<QUrl> urls;
+    for (const QString &p : paths)
+        urls << QUrl::fromLocalFile(p);
+    mime->setUrls(urls);
+    // DROPEFFECT_MOVE (2) for cut, DROPEFFECT_COPY | DROPEFFECT_LINK (5) for copy – same as Explorer.
+    const quint32 effect = cut ? 2u : 5u;
+    QByteArray data(4, '\0');
+    std::memcpy(data.data(), &effect, 4);
+    mime->setData(QString::fromLatin1(kDropEffectMime), data);
+    QGuiApplication::clipboard()->setMimeData(mime);
+}
+
+QStringList clipboardFiles(bool *cut)
+{
+    QStringList paths;
+    if (cut)
+        *cut = false;
+    const QMimeData *mime = QGuiApplication::clipboard()->mimeData();
+    if (!mime || !mime->hasUrls())
+        return paths;
+    for (const QUrl &url : mime->urls()) {
+        if (url.isLocalFile())
+            paths << PathUtil::normalize(url.toLocalFile());
+    }
+    const QByteArray effect = mime->data(QString::fromLatin1(kDropEffectMime));
+    if (cut && effect.size() >= 4) {
+        quint32 value = 0;
+        std::memcpy(&value, effect.constData(), 4);
+        *cut = (value & 2u) && !(value & 1u);
+    }
+    return paths;
+}
+
+} // namespace ShellIntegration
