@@ -13,6 +13,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QScreen>
+#include <QStyleHints>
 #include <QUrl>
 #include <QWidget>
 
@@ -108,6 +109,37 @@ POINT menuPoint(QWidget *owner, const QPoint &globalPos, bool atCursor)
     return pt;
 }
 
+// Native popup menus (TrackPopupMenuEx) are drawn by Windows and ignore the Qt palette.
+// Dark menus are only available through undocumented uxtheme.dll exports (by ordinal,
+// Windows 10 1809+): 135 = SetPreferredAppMode (AllowDarkModeForApp before 1903),
+// 136 = FlushMenuThemes. Called before every menu so that theme changes are picked up.
+void applyMenuTheme()
+{
+    using SetPreferredAppModeFn = int(WINAPI *)(int);
+    using FlushMenuThemesFn = void(WINAPI *)();
+    static SetPreferredAppModeFn setPreferredAppMode = nullptr;
+    static FlushMenuThemesFn flushMenuThemes = nullptr;
+    static bool resolved = false;
+    if (!resolved) {
+        resolved = true;
+        if (HMODULE uxtheme = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+            setPreferredAppMode = reinterpret_cast<SetPreferredAppModeFn>(
+                reinterpret_cast<void *>(GetProcAddress(uxtheme, MAKEINTRESOURCEA(135))));
+            flushMenuThemes = reinterpret_cast<FlushMenuThemesFn>(
+                reinterpret_cast<void *>(GetProcAddress(uxtheme, MAKEINTRESOURCEA(136))));
+        }
+    }
+    if (!setPreferredAppMode)
+        return;
+
+    // Follow the color scheme Qt uses for the rest of the UI (which follows the OS).
+    // 2 = ForceDark (true for the older bool variant), 0 = Default (light menus).
+    const bool dark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+    setPreferredAppMode(dark ? 2 : 0);
+    if (flushMenuThemes)
+        flushMenuThemes();
+}
+
 void insertEntry(HMENU menu, UINT pos, const MenuEntry &e)
 {
     if (e.separator) {
@@ -187,6 +219,7 @@ ContextMenuResult runMenu(QWidget *owner, IContextMenu *cm, POINT pt, UINT flags
 
     HWND hwnd = hwndOf(owner);
     SetForegroundWindow(hwnd);
+    applyMenuTheme();
     const UINT cmd = UINT(TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, hwnd, nullptr));
     g_menu3 = nullptr;
     g_menu2 = nullptr;
