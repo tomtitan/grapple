@@ -23,8 +23,9 @@ It is written in C++17 with Qt 6 Widgets and integrates directly with the Window
 - **History:** Back/Forward via `Alt+Left` / `Alt+Right`, `Backspace` and mouse buttons 4/5. `Alt+Up` goes to the parent folder.
 
 ### Views
-- **List** (names only), **Details** (name, date modified, type, size; optional date created and attributes), **Icons** (with image thumbnails).
+- **List** (names only, arranged in columns), **Details** (name, date modified, type, size; optional date created and attributes), **Icons** (with image thumbnails).
 - Icon size 32–256 px via slider or `Ctrl+Mouse wheel`.
+- List view: the column width adapts to the longest name (up to 75 % of the view width). Truncated names are shown in full as a tooltip.
 - File extensions are always shown.
 - Thumbnails load asynchronously in a thread pool and are cached.
 
@@ -37,7 +38,7 @@ It is written in C++17 with Qt 6 Widgets and integrates directly with the Window
 
 ### File operations
 - Double-click / `Enter` opens files with the associated application; folders and shortcuts to folders open inside Grapple.
-- Native **Windows Shell context menu** including shell extensions ("Send to", "Open with", "New", …). The background menu adds View / Sort / Group entries.
+- Native **Windows Shell context menu** including shell extensions ("Send to", "Open with", "New", dynamically filled submenus such as "PowerShell 7", …). The background menu adds View / Sort / Group entries. Context menus follow the Windows light/dark theme.
 - `Del` moves to the Recycle Bin, `Shift+Del` deletes permanently (with confirmation).
 - Cut / Copy / Paste compatible with Windows Explorer.
 - Drag & drop, including onto tree nodes.
@@ -118,8 +119,10 @@ Output: `build\Release\Grapple.exe` (or `build\Debug\Grapple.exe`) together with
 ```
 cmake -S . -B build\Release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=<path-to-qt-kit>
 cmake --build build\Release --parallel
-windeployqt --no-translations build\Release\Grapple.exe
+windeployqt --no-translations --no-system-d3d-compiler --no-opengl-sw build\Release\Grapple.exe
 ```
+
+When building with llvm-mingw, also copy `libc++.dll`, `libunwind.dll` and `libwinpthread-1.dll` from the compiler's `bin` directory next to `Grapple.exe`.
 
 ---
 
@@ -142,6 +145,9 @@ Settings (view mode, sorting, columns, window geometry, last folder) are stored 
 grapple/
 ├── CMakeLists.txt
 ├── build.cmd               Build script (Qt + llvm-mingw + Ninja)
+├── CONTRIBUTING.md         How to report bugs and request features
+├── LICENSE                 MIT License
+├── README.md               This file
 ├── resources/              Icon, application manifest, Windows resource file, Qt resources
 └── src/                    Source code
 ```
@@ -159,6 +165,41 @@ grapple/
 | `fileviews.*` | Details / List / Icons views, rename editor |
 | `fileentry.h` | Data structure for a single file entry |
 | `pathutil.h` | Path helper functions |
+
+---
+
+## Reporting bugs and feature requests
+
+Found a bug or have an idea for an improvement? Please open an issue on GitHub:
+<https://github.com/tomtitan/grapple/issues>
+
+Before opening a new issue, please check whether it has already been reported. A helpful bug report includes:
+
+- Grapple version (*Hilfe → Über Grapple* / Help → About Grapple)
+- Windows version (e.g. Windows 11 24H2)
+- Steps to reproduce the problem
+- Expected and actual behavior
+- Screenshots, if applicable
+
+---
+
+## Project status
+
+Grapple is a hobby project developed in my spare time. It is provided "as is", without warranty of any kind.
+I am happy to receive bug reports and suggestions, but I cannot guarantee that feature requests will be
+implemented or that bugs will be fixed in a timely manner.
+
+---
+
+## Contributing
+
+Thank you for your interest in Grapple! As this is a spare-time project, I do not have the capacity to review
+external code contributions. **Pull requests are therefore not accepted** and are disabled for this repository.
+
+You are very welcome to contribute in other ways:
+
+- Report bugs and suggest features via [GitHub Issues](https://github.com/tomtitan/grapple/issues).
+- Fork the project and adapt it to your needs — the [MIT License](LICENSE) allows this.
 
 ---
 

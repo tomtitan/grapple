@@ -1584,6 +1584,9 @@ void MainWindow::showAbout()
     QMessageBox::about(this, QStringLiteral("Über Grapple"),
                        QStringLiteral("<h3>Grapple %1</h3>"
                                       "<p>Ein schlanker Dateimanager im Stil des Windows Explorers.</p>"
+                                      "<p>Projektseite und Fehlermeldungen:<br>"
+                                      "<a href=\"https://github.com/tomtitan/grapple\">"
+                                      "github.com/tomtitan/grapple</a></p>"
                                       "<p>Erstellt mit Qt %2.</p>"
                                       "<p>Copyright &copy; 2026 Thomas Pinske.<br>"
                                       "Veröffentlicht unter der MIT-Lizenz.</p>"
