@@ -6,10 +6,13 @@
 
 #include <QContextMenuEvent>
 #include <QHeaderView>
+#include <QHelpEvent>
 #include <QItemSelection>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QResizeEvent>
 #include <QTimer>
+#include <QToolTip>
 
 namespace {
 
@@ -71,6 +74,58 @@ void RenameDelegate::setEditorData(QWidget *editor, const QModelIndex &index) co
         else
             le->selectAll();
     });
+}
+
+QSize RenameDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
+{
+    QSize size = contentSizeHint(option, index);
+    // In list mode all columns share one width (like Explorer), see ItemsView::listColumnWidth().
+    const auto *iv = qobject_cast<const ItemsView *>(option.widget);
+    if (iv && iv->viewMode() == QListView::ListMode)
+        size.setWidth(iv->listColumnWidth());
+    return size;
+}
+
+QSize RenameDelegate::contentSizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
+{
+    QSize size = QStyledItemDelegate::sizeHint(option, index);
+    // The Windows 11 style adds a large vertical padding to items of a QListView
+    // in list mode. Use the row height a QTreeView would get (computed without
+    // the widget) so the list view is as compact as the details view.
+    const auto *lv = qobject_cast<const QListView *>(option.widget);
+    if (lv && lv->viewMode() == QListView::ListMode) {
+        QStyleOptionViewItem opt(option);
+        opt.widget = nullptr;
+        size.setHeight(QStyledItemDelegate::sizeHint(opt, index).height());
+    }
+    return size;
+}
+
+bool RenameDelegate::helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &option,
+                               const QModelIndex &index)
+{
+    if (!event || !view || event->type() != QEvent::ToolTip || !index.isValid())
+        return QStyledItemDelegate::helpEvent(event, view, option, index);
+
+    // Prepend the full name to the tooltip if the name is elided.
+    QStyleOptionViewItem opt(option);
+    initStyleOption(&opt, index);
+    QString tip = index.data(Qt::ToolTipRole).toString();
+    if (!opt.text.isEmpty()) {
+        const QWidget *widget = opt.widget ? opt.widget : view;
+        const QStyle *style = widget->style();
+        const QRect textRect = style->subElementRect(QStyle::SE_ItemViewItemText, &opt, widget);
+        const int margin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, widget) + 1;
+        const int textWidth = opt.fontMetrics.horizontalAdvance(opt.text);
+        if (textWidth > textRect.width() - 2 * margin)
+            tip = tip.isEmpty() ? opt.text : opt.text + QLatin1Char('\n') + tip;
+    }
+    if (tip.isEmpty()) {
+        QToolTip::hideText();
+        return true;
+    }
+    QToolTip::showText(event->globalPos(), tip, view, view->visualRect(index));
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -155,6 +210,97 @@ ItemsView::ItemsView(QWidget *parent)
     setDragDropMode(QAbstractItemView::DragDrop);
     setDefaultDropAction(Qt::CopyAction);
     setItemDelegate(new RenameDelegate(this));
+}
+
+void ItemsView::setModel(QAbstractItemModel *newModel)
+{
+    for (const QMetaObject::Connection &c : std::as_const(m_modelConnections))
+        disconnect(c);
+    m_modelConnections.clear();
+    QListView::setModel(newModel);
+    invalidateNameWidth();
+    if (!newModel)
+        return;
+
+    // QListView clears its cached item size and relayouts after these signals itself.
+    m_modelConnections << connect(newModel, &QAbstractItemModel::modelReset, this, &ItemsView::invalidateNameWidth);
+    m_modelConnections << connect(newModel, &QAbstractItemModel::rowsInserted, this, &ItemsView::invalidateNameWidth);
+    m_modelConnections << connect(newModel, &QAbstractItemModel::rowsRemoved, this, &ItemsView::invalidateNameWidth);
+    // Renaming emits dataChanged, which does not trigger a relayout in QListView.
+    m_modelConnections << connect(newModel, &QAbstractItemModel::dataChanged, this,
+            [this](const QModelIndex &, const QModelIndex &, const QList<int> &roles) {
+                if (roles.isEmpty() || roles.contains(Qt::DisplayRole)) {
+                    invalidateNameWidth();
+                    if (viewMode() == ListMode)
+                        scheduleDelayedItemsLayout();
+                }
+            });
+}
+
+void ItemsView::invalidateNameWidth()
+{
+    m_naturalNameWidth = -1;
+}
+
+int ItemsView::naturalNameWidth() const
+{
+    if (m_naturalNameWidth >= 0)
+        return m_naturalNameWidth;
+
+    m_naturalNameWidth = 0;
+    const QAbstractItemModel *m = model();
+    const auto *delegate = qobject_cast<const RenameDelegate *>(itemDelegate());
+    if (!m || !delegate)
+        return m_naturalNameWidth;
+
+    // Find the longest name by text width only (cheap), then measure that item completely.
+    const QModelIndex root = rootIndex();
+    const int rows = m->rowCount(root);
+    const QFontMetrics fm(font());
+    QModelIndex widest;
+    int widestText = -1;
+    for (int row = 0; row < rows; ++row) {
+        const QModelIndex idx = m->index(row, modelColumn(), root);
+        const int w = fm.horizontalAdvance(idx.data(Qt::DisplayRole).toString());
+        if (w > widestText) {
+            widestText = w;
+            widest = idx;
+        }
+    }
+    if (widest.isValid()) {
+        QStyleOptionViewItem opt;
+        initViewItemOption(&opt);
+        m_naturalNameWidth = delegate->contentSizeHint(opt, widest).width();
+    }
+    return m_naturalNameWidth;
+}
+
+int ItemsView::maxListColumnWidth() const
+{
+    return qMax(1, viewport()->width() * 3 / 4);
+}
+
+int ItemsView::listColumnWidth() const
+{
+    m_appliedColumnWidth = qMin(naturalNameWidth(), maxListColumnWidth());
+    return m_appliedColumnWidth;
+}
+
+void ItemsView::changeEvent(QEvent *event)
+{
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+        invalidateNameWidth();
+    QListView::changeEvent(event);
+}
+
+void ItemsView::resizeEvent(QResizeEvent *event)
+{
+    QListView::resizeEvent(event);
+    // QListView in top-to-bottom flow only relayouts when the height changes. The column
+    // width depends on the viewport width though, so relayout if the limit changes the width.
+    if (viewMode() == ListMode && m_appliedColumnWidth >= 0
+        && qMin(naturalNameWidth(), maxListColumnWidth()) != m_appliedColumnWidth)
+        scheduleDelayedItemsLayout();
 }
 
 void ItemsView::contextMenuEvent(QContextMenuEvent *event)

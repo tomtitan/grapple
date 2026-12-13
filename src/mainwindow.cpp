@@ -888,7 +888,7 @@ void MainWindow::applyIconSizeToView()
         m_items->setMovement(QListView::Static);
         m_items->setIconSize(QSize(16, 16));
         m_items->setGridSize(QSize());
-        m_items->setSpacing(1);
+        m_items->setSpacing(0);
         m_items->setWordWrap(false);
         m_items->setTextElideMode(Qt::ElideRight);
         m_model->setThumbnailSize(0);
