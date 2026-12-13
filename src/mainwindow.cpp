@@ -25,6 +25,8 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMouseEvent>
+#include <QPainter>
+#include <QPixmap>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
@@ -81,6 +83,48 @@ QString expandEnvironment(QString text)
         from = m.capturedStart() + value.size();
     }
     return text;
+}
+
+// Icon for the list view: two columns of "small icon + name" rows, like Explorer.
+// Drawn on a 16x16 grid in the style of Qt's built-in view icons (framed white plate
+// with a bluish glow at the bottom), so it matches the icons and details buttons.
+QIcon listViewIcon()
+{
+    QIcon icon;
+    for (const int scale : {1, 2, 3, 4}) {
+        QPixmap pm(16 * scale, 16 * scale);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.scale(scale, scale);
+
+        // Frame with softened corners
+        p.fillRect(QRect(1, 0, 14, 16), Qt::black);
+        p.fillRect(QRect(0, 1, 16, 14), Qt::black);
+        const QColor cornerShade(0, 0, 0, 48);
+        for (const QPoint &c : {QPoint(0, 0), QPoint(15, 0), QPoint(0, 15), QPoint(15, 15)})
+            p.fillRect(QRect(c, QSize(1, 1)), cornerShade);
+
+        // Plate
+        QLinearGradient plate(0, 9, 0, 15);
+        plate.setColorAt(0.0, Qt::white);
+        plate.setColorAt(1.0, QColor(177, 219, 255));
+        p.fillRect(QRect(1, 1, 14, 14), plate);
+        p.fillRect(QRect(1, 1, 1, 1), QColor(130, 131, 132));
+        p.fillRect(QRect(14, 1, 1, 1), QColor(130, 131, 132));
+        p.fillRect(QRect(1, 14, 1, 1), QColor(72, 104, 132));
+        p.fillRect(QRect(14, 14, 1, 1), QColor(72, 104, 132));
+
+        // Two columns, four rows: dot (item icon) followed by a short line (name)
+        for (const int y : {4, 6, 8, 10}) {
+            for (const int x : {2, 9}) {
+                p.fillRect(QRect(x, y, 1, 1), Qt::black);
+                p.fillRect(QRect(x + 2, y, 3, 1), Qt::black);
+            }
+        }
+        p.end();
+        icon.addPixmap(pm);
+    }
+    return icon;
 }
 
 } // namespace
@@ -234,11 +278,12 @@ void MainWindow::createActions()
 
     m_viewGroup = new QActionGroup(this);
     m_viewGroup->setExclusive(true);
-    m_actViewList = new QAction(st->standardIcon(QStyle::SP_FileDialogListView), QStringLiteral("&Liste"), m_viewGroup);
+    m_actViewList = new QAction(listViewIcon(), QStringLiteral("&Liste"), m_viewGroup);
     m_actViewList->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_1));
     m_actViewDetails = new QAction(st->standardIcon(QStyle::SP_FileDialogDetailedView), QStringLiteral("&Details"), m_viewGroup);
     m_actViewDetails->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_2));
-    m_actViewIcons = new QAction(st->standardIcon(QStyle::SP_FileDialogContentsView), QStringLiteral("&Symbole"), m_viewGroup);
+    // The "list" standard icon shows a grid of large items, which fits the icons view.
+    m_actViewIcons = new QAction(st->standardIcon(QStyle::SP_FileDialogListView), QStringLiteral("&Symbole"), m_viewGroup);
     m_actViewIcons->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_3));
     for (QAction *a : {m_actViewList, m_actViewDetails, m_actViewIcons})
         a->setCheckable(true);
