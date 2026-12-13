@@ -132,7 +132,7 @@ Grapple.exe "Dieser PC"      Opens "This PC"
 ```
 
 Settings (view mode, sorting, columns, window geometry, last folder) are stored in the registry under
-`HKCU\Software\Grapple\Grapple`.
+`HKCU\Software\TomTitan\Grapple`.
 
 ---
 

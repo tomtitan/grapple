@@ -59,6 +59,7 @@ private:
 // GUIDs defined locally so that no special import library is needed.
 const GUID kBHID_EnumItems = {0x94f60519, 0x2850, 0x4924, {0xaa, 0x5a, 0xd1, 0x5e, 0x84, 0x86, 0x80, 0x39}};
 const GUID kBHID_SFUIObject = {0x3981e225, 0xf559, 0x11d3, {0x8e, 0x3a, 0x00, 0xc0, 0x4f, 0x68, 0x37, 0xd5}};
+const GUID kBHID_DataObject = {0xb8c0bd9f, 0xed24, 0x455c, {0x83, 0xe6, 0xd5, 0x39, 0x0c, 0x4f, 0xe8, 0xc4}};
 
 constexpr UINT kShellFirst = 1;
 constexpr UINT kShellLast = 0x6FFF;
@@ -240,6 +241,111 @@ bool itemContextMenu(QWidget *owner, const QStringList &paths, PidlList &pidls, 
                                            IID_IContextMenu, nullptr, cm.putVoid()));
 }
 
+// Minimal folder view site for background context menus. Explorer sets its
+// folder view as the menu's site; static verbs with sub commands (registry value
+// "ExtendedSubCommandsKey", e.g. "PowerShell 7") query SID_SFolderView for
+// IFolderView::Items() when their sub menu is filled. Without a site the sub
+// menu stays empty. The folder itself is reported as the view's items.
+class FolderViewSite final : public IServiceProvider, public IFolderView
+{
+public:
+    FolderViewSite(PCIDLIST_ABSOLUTE folderPidl, IShellFolder *folder)
+        : m_pidl(ILCloneFull(folderPidl)), m_folder(folder)
+    {
+        if (m_folder)
+            m_folder->AddRef();
+    }
+
+    // IUnknown
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void **ppv) override
+    {
+        if (!ppv)
+            return E_POINTER;
+        if (riid == IID_IUnknown || riid == IID_IServiceProvider)
+            *ppv = static_cast<IServiceProvider *>(this);
+        else if (riid == IID_IFolderView)
+            *ppv = static_cast<IFolderView *>(this);
+        else {
+            *ppv = nullptr;
+            return E_NOINTERFACE;
+        }
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ULONG(InterlockedIncrement(&m_ref)); }
+    ULONG STDMETHODCALLTYPE Release() override
+    {
+        const LONG ref = InterlockedDecrement(&m_ref);
+        if (ref == 0)
+            delete this;
+        return ULONG(ref);
+    }
+
+    // IServiceProvider
+    HRESULT STDMETHODCALLTYPE QueryService(REFGUID service, REFIID riid, void **ppv) override
+    {
+        if (!ppv)
+            return E_POINTER;
+        *ppv = nullptr;
+        if (service == IID_IFolderView) // SID_SFolderView
+            return QueryInterface(riid, ppv);
+        return E_NOINTERFACE;
+    }
+
+    // IFolderView
+    HRESULT STDMETHODCALLTYPE GetCurrentViewMode(UINT *) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE SetCurrentViewMode(UINT) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetFolder(REFIID riid, void **ppv) override
+    {
+        if (!ppv)
+            return E_POINTER;
+        *ppv = nullptr;
+        return m_folder ? m_folder->QueryInterface(riid, ppv) : E_FAIL;
+    }
+    HRESULT STDMETHODCALLTYPE Item(int, PITEMID_CHILD *) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE ItemCount(UINT, int *) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE Items(UINT, REFIID riid, void **ppv) override
+    {
+        if (!ppv)
+            return E_POINTER;
+        *ppv = nullptr;
+        if (!m_pidl)
+            return E_FAIL;
+        ComPtr<IShellItemArray> items;
+        PCIDLIST_ABSOLUTE list[1] = {m_pidl};
+        HRESULT hr = SHCreateShellItemArrayFromIDLists(1, list, items.put());
+        if (FAILED(hr))
+            return hr;
+        hr = items->QueryInterface(riid, ppv);
+        if (hr == E_NOINTERFACE && riid == IID_IDataObject)
+            hr = items->BindToHandler(nullptr, kBHID_DataObject, riid, ppv);
+        return hr;
+    }
+    HRESULT STDMETHODCALLTYPE GetSelectionMarkedItem(int *) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetFocusedItem(int *) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetItemPosition(PCUITEMID_CHILD, POINT *) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetSpacing(POINT *) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetDefaultSpacing(POINT *) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetAutoArrange() override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE SelectItem(int, DWORD) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE SelectAndPositionItems(UINT, PCUITEMID_CHILD_ARRAY, POINT *, DWORD) override
+    {
+        return E_NOTIMPL;
+    }
+
+private:
+    ~FolderViewSite()
+    {
+        if (m_folder)
+            m_folder->Release();
+        CoTaskMemFree(m_pidl);
+    }
+
+    LONG m_ref = 1;
+    PIDLIST_ABSOLUTE m_pidl = nullptr;
+    IShellFolder *m_folder = nullptr;
+};
+
 bool runFileOperation(QWidget *owner, UINT func, const QStringList &paths, const QString &target, FILEOP_FLAGS flags)
 {
     if (paths.isEmpty())
@@ -354,10 +460,20 @@ ContextMenuResult showBackgroundMenu(QWidget *owner, const QString &folder, cons
     if (FAILED(shellFolder->CreateViewObject(hwndOf(owner), IID_IContextMenu, cm.putVoid())))
         return unsupported;
 
+    // Provide a folder view site like Explorer does (see FolderViewSite).
+    ComPtr<IObjectWithSite> withSite;
+    ComPtr<FolderViewSite> site(new FolderViewSite(pidl, shellFolder.get()));
+    if (SUCCEEDED(cm->QueryInterface(IID_IObjectWithSite, withSite.putVoid())))
+        withSite->SetSite(static_cast<IServiceProvider *>(site.get()));
+
     UINT flags = CMF_NORMAL | CMF_EXPLORE;
     if (GetKeyState(VK_SHIFT) < 0)
         flags |= CMF_EXTENDEDVERBS;
-    return runMenu(owner, cm.get(), menuPoint(owner, globalPos, atCursor), flags, extraTop, false, false, folder);
+    const ContextMenuResult result = runMenu(owner, cm.get(), menuPoint(owner, globalPos, atCursor), flags,
+                                             extraTop, false, false, folder);
+    if (withSite)
+        withSite->SetSite(nullptr);
+    return result;
 #else
     Q_UNUSED(owner) Q_UNUSED(folder) Q_UNUSED(globalPos) Q_UNUSED(atCursor) Q_UNUSED(extraTop)
     ContextMenuResult r;
