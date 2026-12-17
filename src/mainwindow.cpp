@@ -969,6 +969,7 @@ void MainWindow::applyIconSizeToView()
         m_model->setThumbnailSize(0);
         break;
     }
+    m_items->restoreDragDrop();
 }
 
 void MainWindow::onStructureChanged()

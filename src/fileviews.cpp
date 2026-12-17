@@ -5,12 +5,16 @@
 #include "foldermodel.h"
 
 #include <QContextMenuEvent>
+#include <QDropEvent>
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QItemSelection>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QPainter>
 #include <QResizeEvent>
+#include <QStyleHints>
 #include <QTimer>
 #include <QToolTip>
 
@@ -58,6 +62,46 @@ bool isOpenKey(QKeyEvent *event)
 
 } // namespace
 
+void RenameDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
+{
+    // The Windows 11 style paints selected items in icon mode with the same faint fill as
+    // hovered items and without any marker. Add a neutral gray frame and a slightly
+    // stronger gray fill, like the selection in the details view.
+    const auto *lv = qobject_cast<const QListView *>(option.widget);
+    if (!lv || lv->viewMode() != QListView::IconMode || !(option.state & QStyle::State_Selected)) {
+        QStyledItemDelegate::paint(painter, option, index);
+        return;
+    }
+
+    // Light gray on the dark theme, dark gray on the light theme; weaker if the window is inactive.
+    const bool dark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+    const bool active = option.state & QStyle::State_Active;
+    const QColor base = dark ? QColor(0xFF, 0xFF, 0xFF) : QColor(0x00, 0x00, 0x00);
+    QColor frame = base;
+    frame.setAlpha(dark ? (active ? 0x80 : 0x50) : (active ? 0x60 : 0x38));
+    QColor fill = base;
+    fill.setAlpha(dark ? 0x18 : 0x0C);
+
+    const QRectF r = QRectF(option.rect).adjusted(2.5, 2.5, -2.5, -2.5);
+    constexpr qreal radius = 4.0; // same as the item highlight of the Windows 11 style
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(fill);
+    painter->drawRoundedRect(r, radius, radius);
+    painter->restore();
+
+    QStyledItemDelegate::paint(painter, option, index);
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(QPen(frame, 1.0));
+    painter->setBrush(Qt::NoBrush);
+    painter->drawRoundedRect(r, radius, radius);
+    painter->restore();
+}
+
 void RenameDelegate::setEditorData(QWidget *editor, const QModelIndex &index) const
 {
     QStyledItemDelegate::setEditorData(editor, index);
@@ -76,8 +120,24 @@ void RenameDelegate::setEditorData(QWidget *editor, const QModelIndex &index) co
     });
 }
 
+void RenameDelegate::initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const
+{
+    QStyledItemDelegate::initStyleOption(option, index);
+    // Icon mode: items fill the whole grid cell (see sizeHint()); keep the name directly
+    // below the icon instead of centering it vertically in the remaining space.
+    const auto *lv = qobject_cast<const QListView *>(option->widget);
+    if (lv && lv->viewMode() == QListView::IconMode)
+        option->displayAlignment = Qt::AlignHCenter | Qt::AlignTop;
+}
+
 QSize RenameDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
+    // In icon mode every item fills its grid cell, so the selection frame has the same
+    // size for all items (QListView uses the item size, not the grid size, as item rect).
+    const auto *lv = qobject_cast<const QListView *>(option.widget);
+    if (lv && lv->viewMode() == QListView::IconMode && lv->gridSize().isValid())
+        return lv->gridSize();
+
     QSize size = contentSizeHint(option, index);
     // In list mode all columns share one width (like Explorer), see ItemsView::listColumnWidth().
     const auto *iv = qobject_cast<const ItemsView *>(option.widget);
@@ -212,6 +272,13 @@ ItemsView::ItemsView(QWidget *parent)
     setItemDelegate(new RenameDelegate(this));
 }
 
+void ItemsView::restoreDragDrop()
+{
+    setDragEnabled(true);
+    setAcceptDrops(true);
+    viewport()->setAcceptDrops(true);
+}
+
 void ItemsView::setModel(QAbstractItemModel *newModel)
 {
     for (const QMetaObject::Connection &c : std::as_const(m_modelConnections))
@@ -310,6 +377,24 @@ void ItemsView::contextMenuEvent(QContextMenuEvent *event)
     prepareContextMenu(this, event, pos, onItem);
     event->accept();
     Q_EMIT contextMenuRequested(pos, onItem, event->reason() == QContextMenuEvent::Mouse);
+}
+
+// In icon mode QListView treats drags inside the view as repositioning the items
+// (free movement). Files are moved by the model instead, so use the plain
+// QAbstractItemView behavior as in the details view.
+void ItemsView::startDrag(Qt::DropActions supportedActions)
+{
+    QAbstractItemView::startDrag(supportedActions);
+}
+
+void ItemsView::dragMoveEvent(QDragMoveEvent *event)
+{
+    QAbstractItemView::dragMoveEvent(event);
+}
+
+void ItemsView::dropEvent(QDropEvent *event)
+{
+    QAbstractItemView::dropEvent(event);
 }
 
 void ItemsView::keyPressEvent(QKeyEvent *event)
