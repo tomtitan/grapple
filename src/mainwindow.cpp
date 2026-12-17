@@ -639,6 +639,17 @@ bool MainWindow::navigateTo(const QString &rawPath, History history, bool fromTr
 {
     const QString path = PathUtil::normalize(rawPath);
     if (!path.isEmpty() && !QFileInfo(path).isDir()) {
+        // Remembered network drive that is not connected (yet): connect like Explorer does.
+        const QString root = path.left(3); // "Z:/"
+        if (root.size() == 3 && root.at(1) == QLatin1Char(':') && PathUtil::isRoot(root)) {
+            QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+            const bool restored = DirectoryReader::restoreNetworkDrive(root, quintptr(winId()));
+            QGuiApplication::restoreOverrideCursor();
+            if (restored)
+                m_navModel->refreshDrive(root);
+        }
+    }
+    if (!path.isEmpty() && !QFileInfo(path).isDir()) {
         QMessageBox::warning(this, QStringLiteral("Grapple"),
                              QStringLiteral("\"%1\" ist nicht verfügbar.\n\nDer Ordner existiert nicht oder das "
                                             "Laufwerk ist nicht bereit.").arg(PathUtil::toNative(path)));

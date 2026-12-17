@@ -12,7 +12,10 @@
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <shellapi.h>
+#include <winnetwk.h>
 #endif
+
+#include <algorithm>
 
 namespace DirectoryReader {
 
@@ -35,6 +38,62 @@ QDateTime fromFileTime(const FILETIME &ft)
     // FILETIME counts 100ns intervals since 1601-01-01.
     const qint64 msecs = (ticks - 116444736000000000LL) / 10000;
     return QDateTime::fromMSecsSinceEpoch(msecs);
+}
+
+struct RememberedDrive
+{
+    QString root;   // "Z:/"
+    QString remote; // "\\server\share"
+};
+
+// Persistent network connections ("net use /persistent:yes", "Netzlaufwerk verbinden").
+// They are stored in HKCU\Network and exist even when the share is not reachable;
+// GetLogicalDrives()/QDir::drives() only report them once they are connected.
+QVector<RememberedDrive> rememberedNetworkDrives()
+{
+    QVector<RememberedDrive> result;
+    HANDLE hEnum = nullptr;
+    if (WNetOpenEnumW(RESOURCE_REMEMBERED, RESOURCETYPE_DISK, 0, nullptr, &hEnum) != NO_ERROR)
+        return result;
+    QByteArray buffer(16 * 1024, Qt::Uninitialized);
+    for (;;) {
+        DWORD count = DWORD(-1);
+        DWORD size = DWORD(buffer.size());
+        const DWORD rc = WNetEnumResourceW(hEnum, &count, buffer.data(), &size);
+        if (rc == ERROR_MORE_DATA && size > DWORD(buffer.size())) {
+            buffer.resize(int(size));
+            continue;
+        }
+        if (rc != NO_ERROR)
+            break;
+        const auto *res = reinterpret_cast<const NETRESOURCEW *>(buffer.constData());
+        for (DWORD i = 0; i < count; ++i) {
+            if (!res[i].lpLocalName || !res[i].lpLocalName[0])
+                continue;
+            const QString local = QString::fromWCharArray(res[i].lpLocalName); // "Z:"
+            if (local.size() != 2 || local.at(1) != QLatin1Char(':'))
+                continue;
+            RememberedDrive d;
+            d.root = local.toUpper() + QLatin1Char('/');
+            d.remote = res[i].lpRemoteName ? QString::fromWCharArray(res[i].lpRemoteName) : QString();
+            result.push_back(d);
+        }
+    }
+    WNetCloseEnum(hEnum);
+    return result;
+}
+
+// Explorer-style name of a disconnected network drive: "share (\\server) (Z:)".
+QString offlineDriveDisplayName(const RememberedDrive &d)
+{
+    const QString letter = d.root.left(2);
+    QString remote = d.remote;
+    while (remote.endsWith(QLatin1Char('\\')))
+        remote.chop(1);
+    const int sep = remote.lastIndexOf(QLatin1Char('\\'));
+    if (sep <= 1)
+        return remote.isEmpty() ? letter : QStringLiteral("%1 (%2)").arg(remote, letter);
+    return QStringLiteral("%1 (%2) (%3)").arg(remote.mid(sep + 1), remote.left(sep), letter);
 }
 #endif
 
@@ -217,7 +276,55 @@ FileEntryList drives()
             e.typeName = QStringLiteral("Laufwerk");
         list.push_back(std::move(e));
     }
+
+#ifdef Q_OS_WIN
+    // Add remembered network drives that are not connected (e.g. before the VPN is up).
+    bool added = false;
+    for (const RememberedDrive &d : rememberedNetworkDrives()) {
+        const bool known = std::any_of(list.cbegin(), list.cend(),
+                                       [&](const FileEntry &x) { return PathUtil::equals(x.path, d.root); });
+        if (known)
+            continue;
+        FileEntry e;
+        e.path = d.root;
+        e.name = PathUtil::toNative(e.path);
+        e.displayName = offlineDriveDisplayName(d);
+        e.typeName = QStringLiteral("Getrenntes Netzlaufwerk");
+        e.isDir = true;
+        e.isDrive = true;
+        e.isOffline = true;
+        list.push_back(std::move(e));
+        added = true;
+    }
+    if (added) {
+        std::sort(list.begin(), list.end(), [](const FileEntry &a, const FileEntry &b) {
+            return a.path.compare(b.path, Qt::CaseInsensitive) < 0;
+        });
+    }
+#endif
     return list;
+}
+
+bool restoreNetworkDrive(const QString &rootPath, quintptr parentWindow)
+{
+#ifdef Q_OS_WIN
+    if (!PathUtil::isRoot(rootPath))
+        return false;
+    const auto remembered = rememberedNetworkDrives();
+    const bool isRemembered = std::any_of(remembered.cbegin(), remembered.cend(), [&](const RememberedDrive &d) {
+        return PathUtil::equals(d.root, rootPath);
+    });
+    if (!isRemembered)
+        return false;
+    const QString device = PathUtil::toNative(rootPath).left(2); // "Z:"
+    const DWORD rc = WNetRestoreSingleConnectionW(reinterpret_cast<HWND>(parentWindow),
+                                                  reinterpret_cast<LPCWSTR>(device.utf16()), TRUE);
+    return rc == NO_ERROR;
+#else
+    Q_UNUSED(rootPath)
+    Q_UNUSED(parentWindow)
+    return false;
+#endif
 }
 
 } // namespace DirectoryReader

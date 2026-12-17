@@ -39,6 +39,10 @@ public:
     // Re-reads the sub folders of every loaded node that shows 'path'.
     void refreshFolder(const QString &path);
 
+    // Updates label, icon and sub folders of a drive node, e.g. after a network
+    // drive has been reconnected.
+    void refreshDrive(const QString &rootPath);
+
     // Finds (and loads on demand) the node for 'path' below "Dieser PC".
     // Returns the deepest existing ancestor if the folder itself is not part of the tree.
     QModelIndex locate(const QString &path);

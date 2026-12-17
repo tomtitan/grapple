@@ -112,7 +112,9 @@ void NavigationModel::buildDrives()
         n->kind = Drive;
         n->path = d.path;
         n->label = d.displayName;
-        n->icon = m_iconProvider.icon(QFileInfo(d.path));
+        // Do not probe a disconnected network drive: it may block until a timeout.
+        n->icon = d.isOffline ? m_iconProvider.icon(QFileIconProvider::Network)
+                              : m_iconProvider.icon(QFileInfo(d.path));
         if (n->icon.isNull())
             n->icon = m_iconProvider.icon(QFileIconProvider::Drive);
         n->parent = m_computer;
@@ -201,6 +203,22 @@ QStringList NavigationModel::subfolders(const QString &path) const
         return m_collator.compare(a, b) < 0;
     });
     return names;
+}
+
+void NavigationModel::refreshDrive(const QString &rootPath)
+{
+    for (const auto &d : m_computer->children) {
+        if (!PathUtil::equals(d->path, rootPath))
+            continue;
+        d->label = DirectoryReader::driveDisplayName(rootPath);
+        d->icon = m_iconProvider.icon(QFileInfo(rootPath));
+        if (d->icon.isNull())
+            d->icon = m_iconProvider.icon(QFileIconProvider::Drive);
+        const QModelIndex idx = indexOf(d.get());
+        Q_EMIT dataChanged(idx, idx);
+        break;
+    }
+    refreshFolder(rootPath);
 }
 
 NavigationModel::Node *NavigationModel::nodeOf(const QModelIndex &index) const

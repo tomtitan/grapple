@@ -444,7 +444,7 @@ QIcon FolderModel::iconFor(const FileEntry &e) const
 
     QString key;
     if (e.isDrive) {
-        key = QStringLiteral("drive:") + e.path;
+        key = (e.isOffline ? QStringLiteral("offline:") : QStringLiteral("drive:")) + e.path;
     } else if (e.isDir) {
         // Folders customized via desktop.ini carry the read-only or system attribute.
         if (e.attributes & (FileEntry::ReadOnly | FileEntry::System))
@@ -463,6 +463,8 @@ QIcon FolderModel::iconFor(const FileEntry &e) const
     QIcon icon;
     if (key == QLatin1String("<dir>"))
         icon = m_iconProvider.icon(QFileIconProvider::Folder);
+    else if (e.isOffline)
+        icon = m_iconProvider.icon(QFileIconProvider::Network);
     else
         icon = m_iconProvider.icon(QFileInfo(e.path));
     if (icon.isNull())

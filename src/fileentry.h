@@ -32,6 +32,7 @@ struct FileEntry
     quint32 attributes = 0;
     bool isDir = false;
     bool isDrive = false;
+    bool isOffline = false; // drives only: remembered network drive that is not connected
 
     bool isHidden() const { return attributes & Hidden; }
     bool isSystem() const { return attributes & System; }

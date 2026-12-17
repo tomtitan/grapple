@@ -46,7 +46,7 @@ target_compile_definitions(Grapple PRIVATE GRAPPLE_VERSION="${PROJECT_VERSION}")
 
 if(WIN32)
     target_compile_definitions(Grapple PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
-    target_link_libraries(Grapple PRIVATE shell32 ole32 oleaut32 uuid shlwapi comctl32)
+    target_link_libraries(Grapple PRIVATE shell32 ole32 oleaut32 uuid shlwapi comctl32 mpr)
     set_target_properties(Grapple PROPERTIES WIN32_EXECUTABLE ON)
 endif()
 
