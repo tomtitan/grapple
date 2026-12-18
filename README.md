@@ -17,7 +17,7 @@ It is written in C++17 with Qt 6 Widgets and integrates directly with the Window
 ## Features
 
 ### Navigation
-- **Navigation pane (left):** "Quick Access" (the folders pinned in Windows Explorer) and "This PC" with all drives as an expandable tree. Subfolders load lazily on expand.
+- **Navigation pane (left):** on top a collapsible "Quick Access" list (the folders pinned in Windows Explorer). Its height fits its content, so it is always reachable without scrolling; a single click opens the folder. Below it "This PC" with all drives as an expandable tree. Subfolders load lazily on expand.
 - **Tree sync:** the tree follows the content pane. Changing folders expands the path and selects the current folder.
 - **Address bar:** breadcrumb with subfolder drop-down menus (›). Clicking the empty area, `Alt+D`, `Ctrl+L` or `F4` switches to text input with auto-completion and environment variable expansion (e.g. `%USERPROFILE%`).
 - **History:** Back/Forward via `Alt+Left` / `Alt+Right`, `Backspace` and mouse buttons 4/5. `Alt+Up` goes to the parent folder.
@@ -158,6 +158,7 @@ grapple/
 | `mainwindow.*` | Main window, actions, menus, navigation/history, tree ↔ content synchronisation |
 | `foldermodel.*` | Folder content model: filtering, sorting, two-level grouping, rename, drag & drop |
 | `navigationmodel.*` | "Quick Access" / "This PC" tree, lazy loading of subfolders |
+| `navigationpane.*` | Left pane: collapsible "Quick Access" list (height fits content) above the "This PC" tree |
 | `directoryreader.*` | Folder enumeration incl. Windows attributes (`FindFirstFileExW`), type names, drives |
 | `shellintegration.*` | Windows Shell: context menus (`IContextMenu2/3`), Recycle Bin / copy (`SHFileOperationW`), open, properties, Quick Access, clipboard |
 | `thumbnailprovider.*` | Asynchronous image thumbnails (thread pool) with cache |

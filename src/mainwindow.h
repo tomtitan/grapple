@@ -14,6 +14,7 @@ class DetailsView;
 class FolderModel;
 class ItemsView;
 class NavigationModel;
+class NavigationPane;
 class QAbstractItemView;
 class QAction;
 class QActionGroup;
@@ -70,6 +71,7 @@ private:
     void goForward();
     void goUp();
     void syncTree();
+    void syncFavorites();
     void updateNavigationActions();
     void updateWatcher();
     bool suspendWatcherFor(const QStringList &paths);
@@ -110,7 +112,8 @@ private:
 
     // Context menus
     void onViewContextMenu(const QPoint &globalPos, bool onItem, bool byMouse);
-    void onTreeContextMenu(const QPoint &pos);
+    void onTreeContextMenu(QTreeView *view, const QPoint &pos);
+    QTreeView *focusedNavView() const;
     void handleMenuResult(const ShellIntegration::ContextMenuResult &result, const QStringList &paths);
     QList<ShellIntegration::MenuEntry> backgroundMenuEntries() const;
     void handleExtraMenuId(int id);
@@ -129,7 +132,10 @@ private:
     // Widgets
     AddressBar *m_address = nullptr;
     QSplitter *m_splitter = nullptr;
-    QTreeView *m_navView = nullptr;
+    NavigationPane *m_navPane = nullptr;
+    QTreeView *m_navView = nullptr; // "Dieser PC" tree
+    QTreeView *m_favView = nullptr; // "Schnellzugriff" list
+    QTreeView *m_treeNavSource = nullptr; // view whose current item m_treeNavTimer follows
     QStackedWidget *m_stack = nullptr;
     DetailsView *m_details = nullptr;
     ItemsView *m_items = nullptr;

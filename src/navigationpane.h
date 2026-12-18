@@ -1,0 +1,46 @@
+// SPDX-FileCopyrightText: 2026 Thomas Pinske
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include <QWidget>
+
+class NavigationModel;
+class QToolButton;
+class QTreeView;
+
+// Left pane: a collapsible "Schnellzugriff" list on top (height fits its content, so it is
+// reachable without scrolling) and the "Dieser PC" tree below. Both views share one
+// NavigationModel; the favorites view shows the children of the favorites section as a
+// flat list, the tree view hides the favorites section.
+class NavigationPane : public QWidget
+{
+    Q_OBJECT
+public:
+    explicit NavigationPane(NavigationModel *model, QWidget *parent = nullptr);
+
+    QTreeView *favoritesView() const { return m_favView; }
+    QTreeView *treeView() const { return m_treeView; }
+
+    bool favoritesExpanded() const;
+    void setFavoritesExpanded(bool expanded);
+
+    // The view of this pane that has the keyboard focus, or nullptr.
+    QTreeView *focusedView() const;
+
+Q_SIGNALS:
+    void favoritesMenuRequested(const QPoint &globalPos);
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+
+private:
+    void setupRoots();
+    void updateFavoritesHeight();
+    QTreeView *createView();
+
+    NavigationModel *m_model = nullptr;
+    QToolButton *m_header = nullptr;
+    QTreeView *m_favView = nullptr;
+    QTreeView *m_treeView = nullptr;
+};

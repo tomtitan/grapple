@@ -14,8 +14,9 @@
 
 #include <QWidget>
 
-// Tree for the navigation pane: "Schnellzugriff" (Explorer favorites) and "Dieser PC"
-// (drives with their folder hierarchy). Sub folders are loaded lazily when expanded.
+// Tree for the navigation pane: "Schnellzugriff" (Explorer favorites, a flat list without
+// sub folders) and "Dieser PC" (drives with their folder hierarchy). Sub folders are
+// loaded lazily when expanded.
 class NavigationModel : public QAbstractItemModel
 {
     Q_OBJECT

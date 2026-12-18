@@ -8,6 +8,7 @@
 #include "fileviews.h"
 #include "foldermodel.h"
 #include "navigationmodel.h"
+#include "navigationpane.h"
 #include "pathutil.h"
 #include "thumbnailprovider.h"
 
@@ -152,7 +153,9 @@ MainWindow::MainWindow(const QString &startPath, QWidget *parent)
     m_treeNavTimer->setSingleShot(true);
     m_treeNavTimer->setInterval(120);
     connect(m_treeNavTimer, &QTimer::timeout, this, [this]() {
-        const QModelIndex idx = m_navView->currentIndex();
+        if (!m_treeNavSource)
+            return;
+        const QModelIndex idx = m_treeNavSource->currentIndex();
         if (!idx.isValid())
             return;
         const NavigationModel::Kind kind = m_navModel->kindOf(idx);
@@ -161,8 +164,12 @@ MainWindow::MainWindow(const QString &startPath, QWidget *parent)
         const QString path = kind == NavigationModel::ComputerSection ? QString() : m_navModel->pathOf(idx);
         if (m_hasLocation && PathUtil::equals(path, m_current) && path.isEmpty() == m_current.isEmpty())
             return;
-        if (!navigateTo(path, History::Push, true))
+        // A favorite is not part of the drive tree: let navigateTo() sync the tree.
+        const bool fromTree = m_treeNavSource == m_navView;
+        if (!navigateTo(path, History::Push, fromTree))
             syncTree();
+        else if (fromTree)
+            syncFavorites();
     });
 
     createActions();
@@ -350,29 +357,29 @@ void MainWindow::createCentralWidgets()
     m_splitter = new QSplitter(Qt::Horizontal, this);
     m_splitter->setChildrenCollapsible(false);
 
-    m_navView = new QTreeView(m_splitter);
-    m_navView->setModel(m_navModel);
-    m_navView->setHeaderHidden(true);
-    m_navView->setUniformRowHeights(true);
-    m_navView->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_navView->setIndentation(14);
-    m_navView->setContextMenuPolicy(Qt::CustomContextMenu);
-    m_navView->setAcceptDrops(true);
-    m_navView->setDropIndicatorShown(true);
-    m_navView->setDragDropMode(QAbstractItemView::DropOnly);
-    m_navView->setMinimumWidth(150);
-    m_navView->expand(m_navModel->favoritesIndex());
-    m_navView->expand(m_navModel->computerIndex());
-    connect(m_navView->selectionModel(), &QItemSelectionModel::currentChanged, this, [this]() {
-        if (!m_syncingTree)
-            m_treeNavTimer->start();
+    m_navPane = new NavigationPane(m_navModel, m_splitter);
+    m_navView = m_navPane->treeView();
+    m_favView = m_navPane->favoritesView();
+    for (QTreeView *view : {m_favView, m_navView}) {
+        connect(view->selectionModel(), &QItemSelectionModel::currentChanged, this, [this, view]() {
+            if (m_syncingTree)
+                return;
+            m_treeNavSource = view;
+            // A favorite is a single click target: no delay for keyboard browsing needed.
+            if (view == m_favView)
+                m_treeNavTimer->start(0);
+            else
+                m_treeNavTimer->start(120);
+        });
+        connect(view, &QTreeView::customContextMenuRequested, this,
+                [this, view](const QPoint &pos) { onTreeContextMenu(view, pos); });
+    }
+    connect(m_navPane, &NavigationPane::favoritesMenuRequested, this, [this](const QPoint &globalPos) {
+        QMenu menu(this);
+        menu.addAction(m_actReloadFavorites);
+        menu.exec(globalPos);
     });
-    connect(m_navView, &QTreeView::customContextMenuRequested, this, &MainWindow::onTreeContextMenu);
-    connect(m_navModel, &QAbstractItemModel::modelReset, this, [this]() {
-        m_navView->expand(m_navModel->favoritesIndex());
-        m_navView->expand(m_navModel->computerIndex());
-    });
-    connect(m_actNavPane, &QAction::toggled, m_navView, &QWidget::setVisible);
+    connect(m_actNavPane, &QAction::toggled, m_navPane, &QWidget::setVisible);
 
     m_stack = new QStackedWidget(m_splitter);
 
@@ -411,7 +418,7 @@ void MainWindow::createCentralWidgets()
             setIconSize(m_iconSize + steps * 16);
     });
 
-    m_splitter->addWidget(m_navView);
+    m_splitter->addWidget(m_navPane);
     m_splitter->addWidget(m_stack);
     m_splitter->setStretchFactor(0, 0);
     m_splitter->setStretchFactor(1, 1);
@@ -556,6 +563,7 @@ void MainWindow::loadSettings(const QString &startPath)
     if (!headerState.isEmpty())
         m_details->header()->restoreState(headerState);
     m_actNavPane->setChecked(s.value(QStringLiteral("window/navigationPane"), true).toBool());
+    m_navPane->setFavoritesExpanded(s.value(QStringLiteral("window/quickAccess"), true).toBool());
 
     const bool showHidden = s.value(QStringLiteral("filter/hidden"), false).toBool();
     const bool showSystem = s.value(QStringLiteral("filter/system"), false).toBool();
@@ -614,6 +622,7 @@ void MainWindow::saveSettings()
     s.setValue(QStringLiteral("window/geometry"), saveGeometry());
     s.setValue(QStringLiteral("window/splitter"), m_splitter->saveState());
     s.setValue(QStringLiteral("window/navigationPane"), m_actNavPane->isChecked());
+    s.setValue(QStringLiteral("window/quickAccess"), m_navPane->favoritesExpanded());
     s.setValue(QStringLiteral("details/header"), m_details->header()->saveState());
     s.setValue(QStringLiteral("filter/hidden"), m_model->showHidden());
     s.setValue(QStringLiteral("filter/system"), m_model->showSystem());
@@ -774,6 +783,34 @@ void MainWindow::syncTree()
         m_navView->selectionModel()->clear();
     }
     m_syncingTree = false;
+    syncFavorites();
+}
+
+void MainWindow::syncFavorites()
+{
+    // Highlight the favorite that matches the current folder, if any.
+    m_syncingTree = true;
+    const QModelIndex favRoot = m_navModel->favoritesIndex();
+    QModelIndex match;
+    if (!m_current.isEmpty()) {
+        for (int row = 0, n = m_navModel->rowCount(favRoot); row < n; ++row) {
+            const QModelIndex idx = m_navModel->index(row, 0, favRoot);
+            if (PathUtil::equals(m_navModel->pathOf(idx), m_current)) {
+                match = idx;
+                break;
+            }
+        }
+    }
+    if (match.isValid())
+        m_favView->selectionModel()->setCurrentIndex(match, QItemSelectionModel::ClearAndSelect);
+    else
+        m_favView->selectionModel()->clear();
+    m_syncingTree = false;
+}
+
+QTreeView *MainWindow::focusedNavView() const
+{
+    return m_navPane->focusedView();
 }
 
 void MainWindow::updateNavigationActions()
@@ -783,7 +820,7 @@ void MainWindow::updateNavigationActions()
     m_actUp->setEnabled(!m_current.isEmpty());
     const bool inFolder = !m_current.isEmpty();
     m_actNewFolder->setEnabled(inFolder);
-    m_actPaste->setEnabled(inFolder || m_navView->hasFocus());
+    m_actPaste->setEnabled(inFolder || focusedNavView());
 }
 
 void MainWindow::updateWatcher()
@@ -885,7 +922,6 @@ void MainWindow::applyFavorites(const QStringList &paths)
     }
     m_syncingTree = true;
     m_navModel->setFavorites(list);
-    m_navView->expand(m_navModel->favoritesIndex());
     m_syncingTree = false;
     syncTree();
 }
@@ -1119,8 +1155,8 @@ void MainWindow::setShowSystem(bool on)
 
 QStringList MainWindow::actionTargets() const
 {
-    if (m_navView->hasFocus()) {
-        const QModelIndex idx = m_navView->currentIndex();
+    if (const QTreeView *navView = focusedNavView()) {
+        const QModelIndex idx = navView->currentIndex();
         const NavigationModel::Kind kind = m_navModel->kindOf(idx);
         if (idx.isValid() && (kind == NavigationModel::Folder || kind == NavigationModel::Favorite
                               || kind == NavigationModel::Drive))
@@ -1208,7 +1244,7 @@ void MainWindow::deleteSelected(bool toRecycleBin)
 
 void MainWindow::renameSelected()
 {
-    if (m_navView->hasFocus() || m_current.isEmpty())
+    if (focusedNavView() || m_current.isEmpty())
         return;
     QAbstractItemView *view = activeView();
     QModelIndex idx = view->currentIndex();
@@ -1238,7 +1274,7 @@ void MainWindow::paste()
     if (paths.isEmpty())
         return;
     QString target = m_current;
-    if (m_navView->hasFocus()) {
+    if (focusedNavView()) {
         const QStringList t = actionTargets();
         target = t.isEmpty() ? QString() : t.first();
     }
@@ -1355,13 +1391,19 @@ void MainWindow::onViewContextMenu(const QPoint &globalPos, bool onItem, bool by
         handleMenuResult(r, QStringList());
 }
 
-void MainWindow::onTreeContextMenu(const QPoint &pos)
+void MainWindow::onTreeContextMenu(QTreeView *view, const QPoint &pos)
 {
     using ShellIntegration::ContextMenuResult;
-    const QModelIndex idx = m_navView->indexAt(pos);
-    if (!idx.isValid())
+    const QModelIndex idx = view->indexAt(pos);
+    const QPoint globalPos = view->viewport()->mapToGlobal(pos);
+    if (!idx.isValid()) {
+        if (view == m_favView) {
+            QMenu menu(this);
+            menu.addAction(m_actReloadFavorites);
+            menu.exec(globalPos);
+        }
         return;
-    const QPoint globalPos = m_navView->viewport()->mapToGlobal(pos);
+    }
     const NavigationModel::Kind kind = m_navModel->kindOf(idx);
     if (kind == NavigationModel::FavoritesSection || kind == NavigationModel::ComputerSection) {
         QMenu menu(this);
@@ -1559,7 +1601,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
             }
         }
     }
-    if (event->type() == QEvent::FocusIn && watched == m_navView)
+    if (event->type() == QEvent::FocusIn && (watched == m_navView || watched == m_favView))
         updateNavigationActions();
     return QMainWindow::eventFilter(watched, event);
 }

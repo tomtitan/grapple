@@ -25,6 +25,8 @@ set(SOURCES
     src/foldermodel.h
     src/navigationmodel.cpp
     src/navigationmodel.h
+    src/navigationpane.cpp
+    src/navigationpane.h
     src/thumbnailprovider.cpp
     src/thumbnailprovider.h
     src/addressbar.cpp

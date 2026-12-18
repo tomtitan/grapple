@@ -378,7 +378,7 @@ int NavigationModel::columnCount(const QModelIndex &) const
 bool NavigationModel::hasChildren(const QModelIndex &parent) const
 {
     const Node *n = nodeOf(parent);
-    if (!n)
+    if (!n || n->kind == Favorite) // favorites are plain links without sub folders
         return false;
     if (!n->loaded)
         return true; // unknown until expanded
@@ -388,13 +388,13 @@ bool NavigationModel::hasChildren(const QModelIndex &parent) const
 bool NavigationModel::canFetchMore(const QModelIndex &parent) const
 {
     const Node *n = nodeOf(parent);
-    return n && !n->loaded;
+    return n && n->kind != Favorite && !n->loaded;
 }
 
 void NavigationModel::fetchMore(const QModelIndex &parent)
 {
     Node *n = nodeOf(parent);
-    if (!n || n->loaded)
+    if (!n || n->loaded || n->kind == Favorite)
         return;
     const QStringList names = subfolders(n->path);
     n->loaded = true;
