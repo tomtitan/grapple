@@ -6,6 +6,7 @@
 #include "directoryreader.h"
 #include "fileentry.h"
 #include "fileviews.h"
+#include "localization.h"
 #include "foldermodel.h"
 #include "navigationmodel.h"
 #include "navigationpane.h"
@@ -43,6 +44,8 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QTreeView>
+
+#include <algorithm>
 
 namespace {
 
@@ -128,11 +131,24 @@ QIcon listViewIcon()
     return icon;
 }
 
+// Name of the virtual location "This PC" on the command line or in the address bar:
+// the English and the translated name, plus the German one of earlier versions.
+bool isComputerName(const QString &text)
+{
+    const QString t = text.trimmed();
+    for (const QString &name : {QStringLiteral("This PC"), MainWindow::tr("This PC"), QStringLiteral("Dieser PC")}) {
+        if (t.compare(name, Qt::CaseInsensitive) == 0)
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 MainWindow::MainWindow(const QString &startPath, QWidget *parent)
     : QMainWindow(parent)
 {
+    setAttribute(Qt::WA_DeleteOnClose);
     setWindowIcon(QIcon(QStringLiteral(":/grapple.png")));
     resize(1200, 760);
 
@@ -201,19 +217,19 @@ void MainWindow::createActions()
 {
     QStyle *st = style();
 
-    m_actBack = new QAction(st->standardIcon(QStyle::SP_ArrowBack), QStringLiteral("&Zurück"), this);
+    m_actBack = new QAction(st->standardIcon(QStyle::SP_ArrowBack), tr("&Back"), this);
     m_actBack->setShortcuts({QKeySequence(Qt::ALT | Qt::Key_Left), QKeySequence(Qt::Key_Backspace)});
     connect(m_actBack, &QAction::triggered, this, &MainWindow::goBack);
 
-    m_actForward = new QAction(st->standardIcon(QStyle::SP_ArrowForward), QStringLiteral("&Vorwärts"), this);
+    m_actForward = new QAction(st->standardIcon(QStyle::SP_ArrowForward), tr("&Forward"), this);
     m_actForward->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Right));
     connect(m_actForward, &QAction::triggered, this, &MainWindow::goForward);
 
-    m_actUp = new QAction(st->standardIcon(QStyle::SP_ArrowUp), QStringLiteral("&Nach oben"), this);
+    m_actUp = new QAction(st->standardIcon(QStyle::SP_ArrowUp), tr("&Up"), this);
     m_actUp->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Up));
     connect(m_actUp, &QAction::triggered, this, &MainWindow::goUp);
 
-    m_actRefresh = new QAction(st->standardIcon(QStyle::SP_BrowserReload), QStringLiteral("A&ktualisieren"), this);
+    m_actRefresh = new QAction(st->standardIcon(QStyle::SP_BrowserReload), tr("&Refresh"), this);
     m_actRefresh->setShortcuts({QKeySequence(Qt::Key_F5), QKeySequence(Qt::CTRL | Qt::Key_R)});
     connect(m_actRefresh, &QAction::triggered, this, [this]() {
         if (m_current.isEmpty())
@@ -222,75 +238,75 @@ void MainWindow::createActions()
         syncTree();
     });
 
-    m_actComputer = new QAction(st->standardIcon(QStyle::SP_ComputerIcon), QStringLiteral("&Dieser PC"), this);
+    m_actComputer = new QAction(st->standardIcon(QStyle::SP_ComputerIcon), tr("&This PC"), this);
     connect(m_actComputer, &QAction::triggered, this, [this]() { navigateTo(QString()); });
 
-    m_actAddress = new QAction(QStringLiteral("&Adressleiste"), this);
+    m_actAddress = new QAction(tr("&Address bar"), this);
     m_actAddress->setShortcuts({QKeySequence(Qt::ALT | Qt::Key_D), QKeySequence(Qt::CTRL | Qt::Key_L), QKeySequence(Qt::Key_F4)});
     connect(m_actAddress, &QAction::triggered, this, [this]() { m_address->startEditing(); });
 
-    m_actNewWindow = new QAction(QStringLiteral("Neues &Fenster"), this);
+    m_actNewWindow = new QAction(tr("New &window"), this);
     m_actNewWindow->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));
     connect(m_actNewWindow, &QAction::triggered, this, [this]() { openNewWindow(m_current); });
 
-    m_actNewFolder = new QAction(st->standardIcon(QStyle::SP_FileDialogNewFolder), QStringLiteral("Neuer &Ordner"), this);
+    m_actNewFolder = new QAction(st->standardIcon(QStyle::SP_FileDialogNewFolder), tr("New &folder"), this);
     m_actNewFolder->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
     connect(m_actNewFolder, &QAction::triggered, this, &MainWindow::createNewFolder);
 
-    m_actOpen = new QAction(QStringLiteral("Ö&ffnen"), this);
+    m_actOpen = new QAction(tr("&Open"), this);
     connect(m_actOpen, &QAction::triggered, this, &MainWindow::openSelected);
 
-    m_actProperties = new QAction(QStringLiteral("&Eigenschaften"), this);
+    m_actProperties = new QAction(tr("P&roperties"), this);
     m_actProperties->setShortcuts({QKeySequence(Qt::ALT | Qt::Key_Return), QKeySequence(Qt::ALT | Qt::Key_Enter)});
     connect(m_actProperties, &QAction::triggered, this, &MainWindow::showPropertiesOfSelection);
 
-    m_actDelete = new QAction(st->standardIcon(QStyle::SP_TrashIcon), QStringLiteral("&Löschen (Papierkorb)"), this);
+    m_actDelete = new QAction(st->standardIcon(QStyle::SP_TrashIcon), tr("&Delete (Recycle Bin)"), this);
     m_actDelete->setShortcut(QKeySequence::Delete);
     connect(m_actDelete, &QAction::triggered, this, [this]() { deleteSelected(true); });
 
-    m_actDeletePermanent = new QAction(QStringLiteral("&Endgültig löschen"), this);
+    m_actDeletePermanent = new QAction(tr("Delete &permanently"), this);
     m_actDeletePermanent->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_Delete));
     connect(m_actDeletePermanent, &QAction::triggered, this, [this]() { deleteSelected(false); });
 
-    m_actRename = new QAction(QStringLiteral("&Umbenennen"), this);
+    m_actRename = new QAction(tr("Rena&me"), this);
     m_actRename->setShortcut(QKeySequence(Qt::Key_F2));
     connect(m_actRename, &QAction::triggered, this, &MainWindow::renameSelected);
 
-    m_actClose = new QAction(QStringLiteral("&Schließen"), this);
+    m_actClose = new QAction(tr("&Close"), this);
     m_actClose->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W));
     connect(m_actClose, &QAction::triggered, this, &QWidget::close);
 
-    m_actCut = new QAction(QStringLiteral("&Ausschneiden"), this);
+    m_actCut = new QAction(tr("Cu&t"), this);
     m_actCut->setShortcut(QKeySequence::Cut);
     connect(m_actCut, &QAction::triggered, this, [this]() { copySelected(true); });
 
-    m_actCopy = new QAction(QStringLiteral("&Kopieren"), this);
+    m_actCopy = new QAction(tr("&Copy"), this);
     m_actCopy->setShortcut(QKeySequence::Copy);
     connect(m_actCopy, &QAction::triggered, this, [this]() { copySelected(false); });
 
-    m_actPaste = new QAction(QStringLiteral("E&infügen"), this);
+    m_actPaste = new QAction(tr("&Paste"), this);
     m_actPaste->setShortcut(QKeySequence::Paste);
     connect(m_actPaste, &QAction::triggered, this, &MainWindow::paste);
 
-    m_actSelectAll = new QAction(QStringLiteral("Alles a&uswählen"), this);
+    m_actSelectAll = new QAction(tr("Select &all"), this);
     m_actSelectAll->setShortcut(QKeySequence::SelectAll);
     connect(m_actSelectAll, &QAction::triggered, this, [this]() { activeView()->selectAll(); activeView()->setFocus(); });
 
-    m_actInvertSelection = new QAction(QStringLiteral("Auswahl &umkehren"), this);
+    m_actInvertSelection = new QAction(tr("&Invert selection"), this);
     connect(m_actInvertSelection, &QAction::triggered, this, &MainWindow::invertSelection);
 
-    m_actCopyPath = new QAction(QStringLiteral("Als &Pfad kopieren"), this);
+    m_actCopyPath = new QAction(tr("Copy as pat&h"), this);
     m_actCopyPath->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C));
     connect(m_actCopyPath, &QAction::triggered, this, &MainWindow::copyPathToClipboard);
 
     m_viewGroup = new QActionGroup(this);
     m_viewGroup->setExclusive(true);
-    m_actViewList = new QAction(listViewIcon(), QStringLiteral("&Liste"), m_viewGroup);
+    m_actViewList = new QAction(listViewIcon(), tr("&List"), m_viewGroup);
     m_actViewList->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_1));
-    m_actViewDetails = new QAction(st->standardIcon(QStyle::SP_FileDialogDetailedView), QStringLiteral("&Details"), m_viewGroup);
+    m_actViewDetails = new QAction(st->standardIcon(QStyle::SP_FileDialogDetailedView), tr("&Details"), m_viewGroup);
     m_actViewDetails->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_2));
     // The "list" standard icon shows a grid of large items, which fits the icons view.
-    m_actViewIcons = new QAction(st->standardIcon(QStyle::SP_FileDialogListView), QStringLiteral("&Symbole"), m_viewGroup);
+    m_actViewIcons = new QAction(st->standardIcon(QStyle::SP_FileDialogListView), tr("&Icons"), m_viewGroup);
     m_actViewIcons->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_3));
     for (QAction *a : {m_actViewList, m_actViewDetails, m_actViewIcons})
         a->setCheckable(true);
@@ -298,20 +314,20 @@ void MainWindow::createActions()
     connect(m_actViewDetails, &QAction::triggered, this, [this]() { setViewMode(DetailsMode); });
     connect(m_actViewIcons, &QAction::triggered, this, [this]() { setViewMode(IconsMode); });
 
-    m_actShowHidden = new QAction(QStringLiteral("&Ausgeblendete Elemente"), this);
+    m_actShowHidden = new QAction(tr("&Hidden items"), this);
     m_actShowHidden->setCheckable(true);
     m_actShowHidden->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_H));
     connect(m_actShowHidden, &QAction::toggled, this, &MainWindow::setShowHidden);
 
-    m_actShowSystem = new QAction(QStringLiteral("&Geschützte Systemdateien"), this);
+    m_actShowSystem = new QAction(tr("Protected system &files"), this);
     m_actShowSystem->setCheckable(true);
     connect(m_actShowSystem, &QAction::toggled, this, &MainWindow::setShowSystem);
 
-    m_actNavPane = new QAction(QStringLiteral("&Navigationsbereich"), this);
+    m_actNavPane = new QAction(tr("&Navigation pane"), this);
     m_actNavPane->setCheckable(true);
     m_actNavPane->setChecked(true);
 
-    m_actReloadFavorites = new QAction(QStringLiteral("Schnellzugriff &neu laden"), this);
+    m_actReloadFavorites = new QAction(tr("&Reload Quick access"), this);
     connect(m_actReloadFavorites, &QAction::triggered, this, &MainWindow::loadFavorites);
 
     // Sorting
@@ -323,20 +339,20 @@ void MainWindow::createActions()
         m_sortColumnActions << a;
     }
     auto *orderGroup = new QActionGroup(this);
-    m_actSortAsc = new QAction(QStringLiteral("&Aufsteigend"), orderGroup);
-    m_actSortDesc = new QAction(QStringLiteral("A&bsteigend"), orderGroup);
+    m_actSortAsc = new QAction(tr("&Ascending"), orderGroup);
+    m_actSortDesc = new QAction(tr("&Descending"), orderGroup);
     m_actSortAsc->setCheckable(true);
     m_actSortDesc->setCheckable(true);
     connect(m_actSortAsc, &QAction::triggered, this, [this]() { setSort(m_model->sortColumn(), Qt::AscendingOrder); });
     connect(m_actSortDesc, &QAction::triggered, this, [this]() { setSort(m_model->sortColumn(), Qt::DescendingOrder); });
-    m_actFoldersFirst = new QAction(QStringLiteral("&Ordner zuerst"), this);
+    m_actFoldersFirst = new QAction(tr("&Folders first"), this);
     m_actFoldersFirst->setCheckable(true);
     m_actFoldersFirst->setChecked(true);
     connect(m_actFoldersFirst, &QAction::toggled, this, [this](bool on) { m_model->setFoldersFirst(on); });
 
     // Grouping
     auto *groupGroup = new QActionGroup(this);
-    auto *none = new QAction(QStringLiteral("(&Keine)"), groupGroup);
+    auto *none = new QAction(tr("(&None)"), groupGroup);
     none->setCheckable(true);
     connect(none, &QAction::triggered, this, [this]() { setGroupColumn(-1); });
     m_groupActions << none;
@@ -428,7 +444,7 @@ void MainWindow::createCentralWidgets()
 
 void MainWindow::createToolBar()
 {
-    QToolBar *tb = addToolBar(QStringLiteral("Navigation"));
+    QToolBar *tb = addToolBar(tr("Navigation"));
     tb->setObjectName(QStringLiteral("navigationToolBar"));
     tb->setMovable(false);
     tb->setFloatable(false);
@@ -447,7 +463,7 @@ void MainWindow::createToolBar()
 
 void MainWindow::createMenus()
 {
-    QMenu *file = menuBar()->addMenu(QStringLiteral("&Datei"));
+    QMenu *file = menuBar()->addMenu(tr("&File"));
     file->addAction(m_actNewWindow);
     file->addAction(m_actNewFolder);
     file->addSeparator();
@@ -460,7 +476,7 @@ void MainWindow::createMenus()
     file->addSeparator();
     file->addAction(m_actClose);
 
-    QMenu *edit = menuBar()->addMenu(QStringLiteral("&Bearbeiten"));
+    QMenu *edit = menuBar()->addMenu(tr("&Edit"));
     edit->addAction(m_actCut);
     edit->addAction(m_actCopy);
     edit->addAction(m_actPaste);
@@ -470,14 +486,14 @@ void MainWindow::createMenus()
     edit->addSeparator();
     edit->addAction(m_actCopyPath);
 
-    m_viewMenu = menuBar()->addMenu(QStringLiteral("&Ansicht"));
+    m_viewMenu = menuBar()->addMenu(tr("&View"));
     m_viewMenu->addAction(m_actViewList);
     m_viewMenu->addAction(m_actViewDetails);
     m_viewMenu->addAction(m_actViewIcons);
-    m_iconSizeMenu = m_viewMenu->addMenu(QStringLiteral("Symbol&größe"));
+    m_iconSizeMenu = m_viewMenu->addMenu(tr("Icon si&ze"));
     const QList<QPair<QString, int>> sizes = {
-        {QStringLiteral("&Mittel (48)"), 48}, {QStringLiteral("&Groß (96)"), 96},
-        {QStringLiteral("Sehr g&roß (160)"), 160}, {QStringLiteral("&Extra groß (256)"), 256}};
+        {tr("&Medium (48)"), 48}, {tr("&Large (96)"), 96},
+        {tr("&Very large (160)"), 160}, {tr("&Extra large (256)"), 256}};
     for (const auto &s : sizes) {
         const int size = s.second;
         m_iconSizeMenu->addAction(s.first, this, [this, size]() {
@@ -486,7 +502,7 @@ void MainWindow::createMenus()
         });
     }
     m_viewMenu->addSeparator();
-    m_sortMenu = m_viewMenu->addMenu(QStringLiteral("&Sortieren nach"));
+    m_sortMenu = m_viewMenu->addMenu(tr("&Sort by"));
     for (QAction *a : std::as_const(m_sortColumnActions))
         m_sortMenu->addAction(a);
     m_sortMenu->addSeparator();
@@ -494,7 +510,7 @@ void MainWindow::createMenus()
     m_sortMenu->addAction(m_actSortDesc);
     m_sortMenu->addSeparator();
     m_sortMenu->addAction(m_actFoldersFirst);
-    m_groupMenu = m_viewMenu->addMenu(QStringLiteral("&Gruppieren nach"));
+    m_groupMenu = m_viewMenu->addMenu(tr("&Group by"));
     for (QAction *a : std::as_const(m_groupActions)) {
         m_groupMenu->addAction(a);
         if (a == m_groupActions.first())
@@ -506,8 +522,10 @@ void MainWindow::createMenus()
     m_viewMenu->addSeparator();
     m_viewMenu->addAction(m_actNavPane);
     m_viewMenu->addAction(m_actRefresh);
+    m_viewMenu->addSeparator();
+    createLanguageMenu(m_viewMenu->addMenu(tr("Lang&uage")));
 
-    QMenu *go = menuBar()->addMenu(QStringLiteral("&Gehe zu"));
+    QMenu *go = menuBar()->addMenu(tr("&Go"));
     go->addAction(m_actBack);
     go->addAction(m_actForward);
     go->addAction(m_actUp);
@@ -517,11 +535,11 @@ void MainWindow::createMenus()
     go->addSeparator();
     go->addAction(m_actReloadFavorites);
 
-    QMenu *help = menuBar()->addMenu(QStringLiteral("&Hilfe"));
-    help->addAction(QStringLiteral("&Tastenkürzel"), this, &MainWindow::showShortcutHelp);
+    QMenu *help = menuBar()->addMenu(tr("&Help"));
+    help->addAction(tr("&Keyboard shortcuts"), this, &MainWindow::showShortcutHelp);
     help->addSeparator();
-    help->addAction(QStringLiteral("Ü&ber Grapple"), this, &MainWindow::showAbout);
-    help->addAction(QStringLiteral("Über &Qt"), qApp, &QApplication::aboutQt);
+    help->addAction(tr("&About Grapple"), this, &MainWindow::showAbout);
+    help->addAction(tr("About &Qt"), qApp, &QApplication::aboutQt);
 }
 
 void MainWindow::createStatusBar()
@@ -537,7 +555,7 @@ void MainWindow::createStatusBar()
     m_zoomSlider->setSingleStep(8);
     m_zoomSlider->setPageStep(32);
     m_zoomSlider->setFixedWidth(130);
-    m_zoomSlider->setToolTip(QStringLiteral("Symbolgröße (Strg + Mausrad)"));
+    m_zoomSlider->setToolTip(tr("Icon size (Ctrl+Mouse wheel)"));
     connect(m_zoomSlider, &QSlider::valueChanged, this, [this](int v) { setIconSize(v); });
     sb->addPermanentWidget(m_zoomSlider);
 
@@ -605,9 +623,7 @@ void MainWindow::loadSettings(const QString &startPath)
         candidates << s.value(QStringLiteral("location/last")).toString();
     candidates << QDir::homePath();
     for (const QString &c : std::as_const(candidates)) {
-        const QString p = c.trimmed().compare(QLatin1String("Dieser PC"), Qt::CaseInsensitive) == 0
-            ? QString()
-            : PathUtil::normalize(c);
+        const QString p = isComputerName(c) ? QString() : PathUtil::normalize(c);
         if (p.isEmpty() || QFileInfo(p).isDir()) {
             if (navigateTo(p, History::None))
                 break;
@@ -661,14 +677,14 @@ bool MainWindow::navigateTo(const QString &rawPath, History history, bool fromTr
     }
     if (!path.isEmpty() && !QFileInfo(path).isDir()) {
         QMessageBox::warning(this, QStringLiteral("Grapple"),
-                             QStringLiteral("\"%1\" ist nicht verfügbar.\n\nDer Ordner existiert nicht oder das "
-                                            "Laufwerk ist nicht bereit.").arg(PathUtil::toNative(path)));
+                             tr("\"%1\" is not available.\n\nThe folder does not exist or the drive "
+                                "is not ready.").arg(PathUtil::toNative(path)));
         return false;
     }
     QString error;
     if (!m_model->setDirectory(path, &error)) {
         QMessageBox::warning(this, QStringLiteral("Grapple"),
-                             QStringLiteral("Auf \"%1\" kann nicht zugegriffen werden.\n\n%2")
+                             tr("\"%1\" is not accessible.\n\n%2")
                                  .arg(PathUtil::toNative(path), error));
         return false;
     }
@@ -696,7 +712,7 @@ bool MainWindow::navigateTo(const QString &rawPath, History history, bool fromTr
     m_hasLocation = true;
 
     m_address->setPath(path);
-    const QString title = path.isEmpty() ? QStringLiteral("Dieser PC")
+    const QString title = path.isEmpty() ? tr("This PC")
                                          : (PathUtil::isRoot(path) ? DirectoryReader::driveDisplayName(path)
                                                                    : PathUtil::fileName(path));
     setWindowTitle(QStringLiteral("%1 - Grapple").arg(title.isEmpty() ? PathUtil::toNative(path) : title));
@@ -722,8 +738,8 @@ void MainWindow::navigateFromAddressBar(const QString &text)
     QString t = text.trimmed();
     if (t.size() >= 2 && t.startsWith(QLatin1Char('"')) && t.endsWith(QLatin1Char('"')))
         t = t.mid(1, t.size() - 2).trimmed();
-    // Breadcrumb "Dieser PC" sends an empty path.
-    if (t.isEmpty() || t.compare(QLatin1String("Dieser PC"), Qt::CaseInsensitive) == 0) {
+    // Breadcrumb "This PC" sends an empty path.
+    if (t.isEmpty() || isComputerName(t)) {
         navigateTo(QString());
         return;
     }
@@ -740,8 +756,7 @@ void MainWindow::navigateFromAddressBar(const QString &text)
         m_address->setPath(m_current);
     } else {
         QMessageBox::warning(this, QStringLiteral("Grapple"),
-                             QStringLiteral("\"%1\" wurde nicht gefunden. Überprüfen Sie die Schreibweise, und "
-                                            "wiederholen Sie den Vorgang.").arg(text.trimmed()));
+                             tr("\"%1\" was not found. Check the spelling and try again.").arg(text.trimmed()));
         m_address->setPath(m_current);
     }
 }
@@ -1074,7 +1089,7 @@ void MainWindow::updateStatus()
     if (!m_statusCount)
         return;
     const int count = m_model->visibleCount();
-    m_statusCount->setText(count == 1 ? QStringLiteral("1 Element") : QStringLiteral("%1 Elemente").arg(count));
+    m_statusCount->setText(tr("%n item(s)", nullptr, count));
 
     const QList<const FileEntry *> sel = selectedEntries();
     if (sel.isEmpty()) {
@@ -1088,8 +1103,7 @@ void MainWindow::updateStatus()
             else
                 bytes += qMax<qint64>(0, e->size);
         }
-        QString text = sel.size() == 1 ? QStringLiteral("1 Element ausgewählt")
-                                       : QStringLiteral("%1 Elemente ausgewählt").arg(sel.size());
+        QString text = tr("%n item(s) selected", nullptr, int(sel.size()));
         if (onlyFiles)
             text += QStringLiteral(", %1").arg(QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeTraditionalFormat));
         m_statusSelection->setText(QStringLiteral("  |  ") + text);
@@ -1225,7 +1239,7 @@ void MainWindow::openEntry(const QString &path, bool isDir)
     QString error;
     if (!ShellIntegration::openFile(this, path, &error)) {
         QMessageBox::warning(this, QStringLiteral("Grapple"),
-                             QStringLiteral("\"%1\" konnte nicht geöffnet werden.\n\n%2")
+                             tr("\"%1\" could not be opened.\n\n%2")
                                  .arg(PathUtil::fileName(path), error));
     }
 }
@@ -1294,14 +1308,14 @@ void MainWindow::createNewFolder()
 {
     if (m_current.isEmpty())
         return;
-    const QString base = QStringLiteral("Neuer Ordner");
+    const QString base = tr("New folder");
     QString name = base;
     for (int n = 2; QFileInfo::exists(PathUtil::join(m_current, name)); ++n)
         name = QStringLiteral("%1 (%2)").arg(base).arg(n);
     if (!QDir(m_current).mkdir(name)) {
         QMessageBox::warning(this, QStringLiteral("Grapple"),
-                             QStringLiteral("Der Ordner konnte nicht erstellt werden.\nSie haben möglicherweise "
-                                            "keine Schreibberechtigung für \"%1\".").arg(PathUtil::toNative(m_current)));
+                             tr("The folder could not be created.\nYou may not have permission to write to "
+                                "\"%1\".").arg(PathUtil::toNative(m_current)));
         return;
     }
     m_model->reload();
@@ -1340,7 +1354,7 @@ void MainWindow::copyPathToClipboard()
 void MainWindow::openNewWindow(const QString &path)
 {
     QStringList args;
-    args << (path.isEmpty() ? QStringLiteral("Dieser PC") : PathUtil::toNative(path));
+    args << (path.isEmpty() ? QStringLiteral("This PC") : PathUtil::toNative(path)); // language independent
     QProcess::startDetached(QCoreApplication::applicationFilePath(), args);
 }
 
@@ -1412,7 +1426,7 @@ void MainWindow::onTreeContextMenu(QTreeView *view, const QPoint &pos)
         if (kind == NavigationModel::FavoritesSection)
             menu.addAction(m_actReloadFavorites);
         else
-            menu.addAction(QStringLiteral("Ö&ffnen"), this, [this]() { navigateTo(QString()); });
+            menu.addAction(tr("&Open"), this, [this]() { navigateTo(QString()); });
         menu.exec(globalPos);
         return;
     }
@@ -1423,10 +1437,10 @@ void MainWindow::onTreeContextMenu(QTreeView *view, const QPoint &pos)
         m_reloadTimer->start();
     if (r.kind == ContextMenuResult::Unsupported) {
         QMenu menu(this);
-        menu.addAction(QStringLiteral("Ö&ffnen"), this, [this, path]() { navigateTo(path); });
-        menu.addAction(QStringLiteral("In neuem &Fenster öffnen"), this, [this, path]() { openNewWindow(path); });
+        menu.addAction(tr("&Open"), this, [this, path]() { navigateTo(path); });
+        menu.addAction(tr("Open in new &window"), this, [this, path]() { openNewWindow(path); });
         menu.addSeparator();
-        menu.addAction(QStringLiteral("&Eigenschaften"), this, [this, path]() { ShellIntegration::showProperties(this, {path}); });
+        menu.addAction(tr("P&roperties"), this, [this, path]() { ShellIntegration::showProperties(this, {path}); });
         menu.exec(globalPos);
         return;
     }
@@ -1468,33 +1482,37 @@ QList<ShellIntegration::MenuEntry> MainWindow::backgroundMenuEntries() const
 {
     using ME = ShellIntegration::MenuEntry;
     const QList<ME> view = {
-        ME::action(ExViewIcons, QStringLiteral("&Symbole"), m_viewMode == IconsMode),
-        ME::action(ExViewList, QStringLiteral("&Liste"), m_viewMode == ListMode),
-        ME::action(ExViewDetails, QStringLiteral("&Details"), m_viewMode == DetailsMode),
+        ME::action(ExViewIcons, tr("&Icons"), m_viewMode == IconsMode),
+        ME::action(ExViewList, tr("&List"), m_viewMode == ListMode),
+        ME::action(ExViewDetails, tr("&Details"), m_viewMode == DetailsMode),
     };
     QList<ME> sort;
     for (int c = 0; c < FolderModel::ColumnCount; ++c)
         sort << ME::action(ExSortBase + c, FolderModel::columnTitle(c), m_model->sortColumn() == c);
     sort << ME::sep()
-         << ME::action(ExSortAsc, QStringLiteral("&Aufsteigend"), m_model->sortOrder() == Qt::AscendingOrder)
-         << ME::action(ExSortDesc, QStringLiteral("A&bsteigend"), m_model->sortOrder() == Qt::DescendingOrder)
+         << ME::action(ExSortAsc, tr("&Ascending"), m_model->sortOrder() == Qt::AscendingOrder)
+         << ME::action(ExSortDesc, tr("&Descending"), m_model->sortOrder() == Qt::DescendingOrder)
          << ME::sep()
-         << ME::action(ExFoldersFirst, QStringLiteral("&Ordner zuerst"), m_model->foldersFirst());
+         << ME::action(ExFoldersFirst, tr("&Folders first"), m_model->foldersFirst());
     QList<ME> group;
-    group << ME::action(ExGroupNone, QStringLiteral("(&Keine)"), m_model->groupColumn() < 0) << ME::sep();
+    group << ME::action(ExGroupNone, tr("(&None)"), m_model->groupColumn() < 0) << ME::sep();
     for (int c = 1; c < FolderModel::ColumnCount; ++c)
         group << ME::action(ExGroupBase + c, FolderModel::columnTitle(c), m_model->groupColumn() == c);
 
-    ME groupMenu = ME::submenu(QStringLiteral("&Gruppieren nach"), group);
+    ME groupMenu = ME::submenu(tr("&Group by"), group);
     groupMenu.enabled = (m_viewMode == DetailsMode);
 
+    // Native menus show the shortcut after a tab, in the Qt-translated key names.
+    const auto withShortcut = [](const QAction *a) {
+        return a->text() + QLatin1Char('\t') + a->shortcut().toString(QKeySequence::NativeText);
+    };
     return {
-        ME::submenu(QStringLiteral("&Ansicht"), view),
-        ME::submenu(QStringLiteral("&Sortieren nach"), sort),
+        ME::submenu(tr("&View"), view),
+        ME::submenu(tr("&Sort by"), sort),
         groupMenu,
-        ME::action(ExRefresh, QStringLiteral("A&ktualisieren\tF5")),
+        ME::action(ExRefresh, withShortcut(m_actRefresh)),
         ME::sep(),
-        ME::action(ExNewFolder, QStringLiteral("Neuer &Ordner\tStrg+Umschalt+N"), false, !m_current.isEmpty()),
+        ME::action(ExNewFolder, withShortcut(m_actNewFolder), false, !m_current.isEmpty()),
     };
 }
 
@@ -1546,7 +1564,7 @@ void MainWindow::showFallbackItemMenu(const QPoint &globalPos)
 void MainWindow::showFallbackBackgroundMenu(const QPoint &globalPos)
 {
     QMenu menu(this);
-    QMenu *view = menu.addMenu(QStringLiteral("&Ansicht"));
+    QMenu *view = menu.addMenu(tr("&View"));
     view->addAction(m_actViewIcons);
     view->addAction(m_actViewList);
     view->addAction(m_actViewDetails);
@@ -1610,43 +1628,112 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 
 void MainWindow::showShortcutHelp()
 {
-    const QString text = QStringLiteral(
-        "<table cellspacing='4'>"
-        "<tr><td><b>Eingabe / Doppelklick</b></td><td>Öffnen bzw. in Ordner wechseln</td></tr>"
-        "<tr><td><b>Alt+Links, Rücktaste</b></td><td>Zurück</td></tr>"
-        "<tr><td><b>Alt+Rechts</b></td><td>Vorwärts</td></tr>"
-        "<tr><td><b>Alt+Nach oben</b></td><td>Übergeordneter Ordner</td></tr>"
-        "<tr><td><b>Alt+D, Strg+L, F4</b></td><td>Adressleiste bearbeiten</td></tr>"
-        "<tr><td><b>F5, Strg+R</b></td><td>Aktualisieren</td></tr>"
-        "<tr><td><b>F2</b></td><td>Umbenennen</td></tr>"
-        "<tr><td><b>Entf</b></td><td>In den Papierkorb verschieben</td></tr>"
-        "<tr><td><b>Umschalt+Entf</b></td><td>Endgültig löschen (ohne Papierkorb)</td></tr>"
-        "<tr><td><b>Strg+X / Strg+C / Strg+V</b></td><td>Ausschneiden / Kopieren / Einfügen</td></tr>"
-        "<tr><td><b>Strg+Umschalt+C</b></td><td>Als Pfad kopieren</td></tr>"
-        "<tr><td><b>Strg+A</b></td><td>Alles auswählen</td></tr>"
-        "<tr><td><b>Strg+Umschalt+N</b></td><td>Neuer Ordner</td></tr>"
-        "<tr><td><b>Strg+N</b></td><td>Neues Fenster</td></tr>"
-        "<tr><td><b>Alt+Eingabe</b></td><td>Eigenschaften</td></tr>"
-        "<tr><td><b>Strg+Umschalt+1/2/3</b></td><td>Ansicht Liste / Details / Symbole</td></tr>"
-        "<tr><td><b>Strg+Mausrad</b></td><td>Symbolgröße ändern (Ansicht Symbole)</td></tr>"
-        "<tr><td><b>Strg+H</b></td><td>Ausgeblendete Elemente ein/aus</td></tr>"
-        "<tr><td><b>Maustasten 4/5</b></td><td>Zurück / Vorwärts</td></tr>"
-        "</table>");
-    QMessageBox::information(this, QStringLiteral("Tastenkürzel"), text);
+    // Key names come from QKeySequence, so they appear like in the menus (translated by Qt).
+    const auto keys = [](const QList<QKeySequence> &sequences, const QString &separator = QStringLiteral(", ")) {
+        QStringList parts;
+        for (const QKeySequence &k : sequences)
+            parts << k.toString(QKeySequence::NativeText);
+        return parts.join(separator);
+    };
+    const QString slash = QStringLiteral(" / ");
+    const QList<QPair<QString, QString>> rows = {
+        {keys({QKeySequence(Qt::Key_Return)}) + QStringLiteral(", ") + tr("Double-click"), tr("Open, or go to folder")},
+        {keys(m_actBack->shortcuts()), tr("Back")},
+        {keys(m_actForward->shortcuts()), tr("Forward")},
+        {keys(m_actUp->shortcuts()), tr("Parent folder")},
+        {keys(m_actAddress->shortcuts()), tr("Edit address bar")},
+        {keys(m_actRefresh->shortcuts()), tr("Refresh")},
+        {keys(m_actRename->shortcuts()), tr("Rename")},
+        {keys(m_actDelete->shortcuts()), tr("Move to Recycle Bin")},
+        {keys(m_actDeletePermanent->shortcuts()), tr("Delete permanently (bypassing the Recycle Bin)")},
+        {keys({m_actCut->shortcut(), m_actCopy->shortcut(), m_actPaste->shortcut()}, slash), tr("Cut / Copy / Paste")},
+        {keys(m_actCopyPath->shortcuts()), tr("Copy as path")},
+        {keys({m_actSelectAll->shortcut()}), tr("Select all")},
+        {keys(m_actNewFolder->shortcuts()), tr("New folder")},
+        {keys(m_actNewWindow->shortcuts()), tr("New window")},
+        {keys(m_actClose->shortcuts()), tr("Close window")},
+        {keys({m_actProperties->shortcut()}), tr("Properties")},
+        {keys({m_actViewList->shortcut(), m_actViewDetails->shortcut(), m_actViewIcons->shortcut()}, slash),
+         tr("List / Details / Icons view")},
+        {tr("Ctrl+Mouse wheel"), tr("Change icon size (Icons view)")},
+        {keys(m_actShowHidden->shortcuts()), tr("Show/hide hidden items")},
+        {tr("Mouse buttons 4/5"), tr("Back / Forward")},
+    };
+    QString text = QStringLiteral("<table cellspacing='4'>");
+    for (const auto &row : rows)
+        text += QStringLiteral("<tr><td><b>%1</b></td><td>%2</td></tr>").arg(row.first.toHtmlEscaped(),
+                                                                          row.second.toHtmlEscaped());
+    text += QStringLiteral("</table>");
+    QMessageBox::information(this, tr("Keyboard shortcuts"), text);
 }
 
 void MainWindow::showAbout()
 {
-    QMessageBox::about(this, QStringLiteral("Über Grapple"),
+    QMessageBox::about(this, tr("About Grapple"),
                        QStringLiteral("<h3>Grapple %1</h3>"
-                                      "<p>Ein schlanker Dateimanager im Stil des Windows Explorers.</p>"
-                                      "<p>Projektseite und Fehlermeldungen:<br>"
+                                      "<p>%2</p>"
+                                      "<p>%3<br>"
                                       "<a href=\"https://github.com/tomtitan/grapple\">"
                                       "github.com/tomtitan/grapple</a></p>"
-                                      "<p>Erstellt mit Qt %2.</p>"
-                                      "<p>Copyright &copy; 2026 Thomas Pinske.<br>"
-                                      "Veröffentlicht unter der MIT-Lizenz.</p>"
-                                      "<p>Qt wird unter der GNU LGPL v3 genutzt "
-                                      "(siehe „Hilfe › Über Qt“).</p>")
-                           .arg(QStringLiteral(GRAPPLE_VERSION), QString::fromLatin1(qVersion())));
+                                      "<p>%4</p>"
+                                      "<p>Copyright &copy; 2026 Thomas Pinske.<br>%5</p>"
+                                      "<p>%6</p>")
+                           .arg(QStringLiteral(GRAPPLE_VERSION),
+                                tr("A lean file manager in the style of Windows Explorer."),
+                                tr("Project page and bug reports:"),
+                                tr("Built with Qt %1.").arg(QString::fromLatin1(qVersion())),
+                                tr("Released under the MIT License."),
+                                tr("Qt is used under the GNU LGPL v3 (see “Help › About Qt”).")));
+}
+
+// ---------------------------------------------------------------------------
+// Language
+
+void MainWindow::createLanguageMenu(QMenu *menu)
+{
+    const QList<Localization::Language> languages = Localization::availableLanguages();
+    QString configured = Localization::configuredLanguage();
+    if (std::none_of(languages.cbegin(), languages.cend(),
+                     [&](const Localization::Language &l) { return l.code == configured; }))
+        configured.clear(); // no longer shipped: automatic mode is in effect
+
+    auto *group = new QActionGroup(menu);
+    const auto add = [&](const QString &text, const QString &code) {
+        QAction *a = menu->addAction(text);
+        a->setCheckable(true);
+        a->setChecked(code == configured);
+        group->addAction(a);
+        connect(a, &QAction::triggered, this, [this, code]() { changeLanguage(code); });
+    };
+    add(tr("&Automatic (%1)").arg(Localization::nativeName(Localization::systemLanguage())), QString());
+    menu->addSeparator();
+    // Native names, so that everybody finds their language regardless of the current one.
+    for (const Localization::Language &l : languages)
+        add(l.name, l.code);
+}
+
+void MainWindow::changeLanguage(const QString &code)
+{
+    if (code == Localization::configuredLanguage())
+        return;
+    Localization::setConfiguredLanguage(code);
+    const QString previous = Localization::currentLanguage();
+    Localization::apply();
+    if (Localization::currentLanguage() == previous)
+        return; // e.g. "Automatic" resolves to the language already in use
+
+    // All texts are set while the window is built: replace it by a new one in the same state
+    // (settings, folder, history). The old window deletes itself on close.
+    saveSettings();
+    auto *window = new MainWindow(m_current);
+    window->takeHistory(*this);
+    window->show();
+    close();
+}
+
+void MainWindow::takeHistory(const MainWindow &other)
+{
+    m_backStack = other.m_backStack;
+    m_forwardStack = other.m_forwardStack;
+    updateNavigationActions();
 }

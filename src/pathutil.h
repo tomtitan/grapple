@@ -8,7 +8,7 @@
 
 // Path conventions inside Grapple:
 //  * Internal paths use '/' separators and QDir::cleanPath() form ("C:/Users/x", root "C:/").
-//  * The empty string denotes the virtual location "Dieser PC".
+//  * The empty string denotes the virtual location "This PC".
 //  * Paths shown to the user or passed to the Win32 API use native separators.
 namespace PathUtil {
 
@@ -56,7 +56,7 @@ inline QString join(const QString &dir, const QString &name)
     return dir + QLatin1Char('/') + name;
 }
 
-// Parent folder; for a drive root the parent is "Dieser PC" (empty string).
+// Parent folder; for a drive root the parent is "This PC" (empty string).
 inline QString parentOf(const QString &path)
 {
     if (path.isEmpty() || isRoot(path))

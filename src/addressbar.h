@@ -19,7 +19,7 @@ class AddressBar : public QWidget
 public:
     explicit AddressBar(QWidget *parent = nullptr);
 
-    void setPath(const QString &path); // "" = Dieser PC
+    void setPath(const QString &path); // "" = This PC
     QString path() const { return m_path; }
     void startEditing();
     void stopEditing();

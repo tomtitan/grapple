@@ -14,7 +14,7 @@ namespace DirectoryReader {
 // Reads all entries of 'path'. Returns false and fills 'error' if the folder cannot be read.
 bool read(const QString &path, FileEntryList &out, QString *error = nullptr, bool dirsOnly = false);
 
-// Drives for the virtual location "Dieser PC", including remembered network drives
+// Drives for the virtual location "This PC", including remembered network drives
 // that are currently disconnected (isOffline).
 FileEntryList drives();
 

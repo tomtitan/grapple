@@ -43,7 +43,7 @@ public:
 
     void setOwnerWidget(QWidget *w) { m_owner = w; }
 
-    // Loads 'path' ("" = Dieser PC). On error the model stays unchanged.
+    // Loads 'path' ("" = This PC). On error the model stays unchanged.
     bool setDirectory(const QString &path, QString *error = nullptr);
     bool reload(QString *error = nullptr);
     QString directory() const { return m_directory; }

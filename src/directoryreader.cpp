@@ -4,6 +4,7 @@
 #include "directoryreader.h"
 #include "pathutil.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
@@ -120,11 +121,11 @@ QString typeName(const QString &fileName, bool isDir)
 #endif
     if (result.isEmpty()) {
         if (isDir)
-            result = QStringLiteral("Dateiordner");
+            result = QCoreApplication::translate("DirectoryReader", "File folder");
         else if (suffix.isEmpty())
-            result = QStringLiteral("Datei");
+            result = QCoreApplication::translate("DirectoryReader", "File");
         else
-            result = suffix.toUpper() + QStringLiteral("-Datei");
+            result = QCoreApplication::translate("DirectoryReader", "%1 File").arg(suffix.toUpper());
     }
     cache.insert(suffix, result);
     return result;
@@ -156,7 +157,7 @@ bool read(const QString &path, FileEntryList &out, QString *error, bool dirsOnly
             wchar_t *buf = nullptr;
             FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
                            nullptr, err, 0, reinterpret_cast<LPWSTR>(&buf), 0, nullptr);
-            *error = buf ? QString::fromWCharArray(buf).trimmed() : QStringLiteral("Fehler %1").arg(err);
+            *error = buf ? QString::fromWCharArray(buf).trimmed() : QCoreApplication::translate("DirectoryReader", "Error %1").arg(err);
             if (buf)
                 LocalFree(buf);
         }
@@ -189,7 +190,7 @@ bool read(const QString &path, FileEntryList &out, QString *error, bool dirsOnly
     QDir dir(path);
     if (!dir.exists() || !dir.isReadable()) {
         if (error)
-            *error = QStringLiteral("Auf \"%1\" kann nicht zugegriffen werden.").arg(path);
+            *error = QCoreApplication::translate("DirectoryReader", "\"%1\" is not accessible.").arg(path);
         return false;
     }
     QDir::Filters filters = QDir::NoDotAndDotDot | QDir::Hidden | QDir::System | QDir::Dirs;
@@ -237,7 +238,7 @@ QString driveDisplayName(const QString &rootPath)
     return name;
 #else
     if (rootPath == QLatin1String("/"))
-        return QStringLiteral("Dateisystem (/)");
+        return QCoreApplication::translate("DirectoryReader", "File system (/)");
     return rootPath;
 #endif
 }
@@ -273,7 +274,7 @@ FileEntryList drives()
         }
 #endif
         if (e.typeName.isEmpty())
-            e.typeName = QStringLiteral("Laufwerk");
+            e.typeName = QCoreApplication::translate("DirectoryReader", "Drive");
         list.push_back(std::move(e));
     }
 
@@ -289,7 +290,7 @@ FileEntryList drives()
         e.path = d.root;
         e.name = PathUtil::toNative(e.path);
         e.displayName = offlineDriveDisplayName(d);
-        e.typeName = QStringLiteral("Getrenntes Netzlaufwerk");
+        e.typeName = QCoreApplication::translate("DirectoryReader", "Disconnected network drive");
         e.isDir = true;
         e.isDrive = true;
         e.isOffline = true;

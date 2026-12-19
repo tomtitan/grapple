@@ -6,8 +6,6 @@ Grapple is a lightweight file manager for Windows, built as a replacement for Wi
 It is written in C++17 with Qt 6 Widgets and integrates directly with the Windows Shell
 (context menus, Recycle Bin, Quick Access, clipboard, file properties).
 
-> **Note:** The user interface is currently in German.
-
 > **AI-assisted development:** This project was created with the help of AI (Anthropic Claude).
 > Code, build scripts and documentation were generated and refined in collaboration with an AI assistant
 > and reviewed by a human developer.
@@ -46,6 +44,12 @@ It is written in C++17 with Qt 6 Widgets and integrates directly with the Window
 - Rename (`F2`), New folder (`Ctrl+Shift+N`), Properties (`Alt+Enter`), Copy as path (`Ctrl+Shift+C`).
 - Automatic refresh when the folder content changes.
 
+### Languages
+- User interface in **English**, **German** and **French**, including Qt's standard texts (dialog buttons, key names).
+- On start Grapple uses the Windows display language; if it is not available, English.
+- *View → Language* switches the language immediately (the window is rebuilt in the same folder) or returns to *Automatic*. An explicitly chosen language is kept for the next start.
+- Additional languages can be added without rebuilding (see [External translations](#external-translations)).
+
 ### Keyboard shortcuts
 
 | Shortcut | Action |
@@ -67,9 +71,11 @@ It is written in C++17 with Qt 6 Widgets and integrates directly with the Window
 | `Ctrl+Shift+C` | Copy as path |
 | `Ctrl+Shift+1` / `2` / `3` | List / Details / Icons view |
 | `Ctrl+H` | Show/hide hidden items |
+| `Ctrl+W` | Close window |
 | `Ctrl+Mouse wheel` | Change icon size |
+| Mouse buttons 4/5 | Back / Forward |
 
-All shortcuts are also listed in the app under *Hilfe → Tastenkürzel* (Help → Keyboard shortcuts).
+All shortcuts are also listed in the app under *Help → Keyboard shortcuts*.
 
 ---
 
@@ -108,6 +114,7 @@ The script configures, builds and deploys the application. It expects this tool 
 Adjust `QT_ROOT`, `QT_KIT` and `COMPILER_DIR` at the top of `build.cmd` if your Qt installation lives elsewhere.
 
 Output: `build\Release\Grapple.exe` (or `build\Debug\Grapple.exe`) together with the Qt DLLs (via `windeployqt`) and the llvm-mingw runtime (`libc++.dll`, `libunwind.dll`, `libwinpthread-1.dll`).
+The translations (Grapple's and Qt's) are compiled into `Grapple.exe`; no `translations` folder is needed.
 
 ### Option 2: Qt Creator
 
@@ -125,6 +132,57 @@ windeployqt --no-translations --no-system-d3d-compiler --no-opengl-sw build\Rele
 
 When building with llvm-mingw, also copy `libc++.dll`, `libunwind.dll` and `libwinpthread-1.dll` from the compiler's `bin` directory next to `Grapple.exe`.
 
+### Translations
+
+English is the source language. The translations live in `translations/` as Qt Linguist files:
+
+| File | Content |
+|---|---|
+| `grapple_de.ts` | German |
+| `grapple_fr.ts` | French |
+| `grapple_en.ts` | English plural forms only ("1 item" / "2 items") |
+
+The build compiles them with `lrelease`, merges Qt's own translations of the same language (`MERGE_QT_TRANSLATIONS`)
+and embeds the result as resource `:/i18n/grapple_<lang>.qm`.
+
+- After changing or adding texts in the code (`tr()`), update the `.ts` files and translate the new entries,
+  e.g. with Qt Linguist:
+  ```
+  cmake --build build\Release --target update_translations
+  ```
+- To add a language, add `translations/grapple_<lang>.ts` to `qt_add_translations()` in `CMakeLists.txt`,
+  run `update_translations` and translate the file. The language menu picks it up automatically.
+
+### External translations
+
+Besides the embedded catalogs, Grapple loads translations from a `translations` folder next to `Grapple.exe`.
+This allows adding a language or correcting texts without rebuilding Grapple:
+
+```
+Grapple.exe
+translations\
+    grapple_es.qm       adds Spanish
+    grapple_de.qm       overrides texts of the embedded German translation
+```
+
+- **New language:** a `grapple_<lang>.qm` file appears in *View → Language* after restarting Grapple.
+  Language codes as in Qt: `es`, `it`, `pt_BR`, …
+- **Existing language:** the external file takes precedence for every text it contains; all other texts
+  (including Qt's) still come from the embedded catalog. A partial translation is therefore sufficient.
+- **Detection:** in *Automatic* mode external languages count like embedded ones.
+
+To create a catalog, copy `translations/grapple_de.ts` (or run `lupdate` on the sources), set the `language`
+attribute in the `<TS>` tag, translate it with Qt Linguist and compile it with `lrelease`. For a new language,
+merge Qt's translation of the same language so that dialog buttons and key names are translated as well
+(Qt ships `qtbase_<lang>.qm` in `<qt-kit>\translations`):
+
+```
+lrelease grapple_es.ts <qt-kit>\translations\qtbase_es.qm -qm grapple_es.qm
+```
+
+Without the `qtbase` file, Qt's own texts stay English. To ship a language permanently, add the `.ts` file to
+`qt_add_translations()` instead (see above).
+
 ---
 
 ## Usage
@@ -132,10 +190,10 @@ When building with llvm-mingw, also copy `libc++.dll`, `libunwind.dll` and `libw
 ```
 Grapple.exe                  Opens the last visited folder
 Grapple.exe "C:\Path"        Opens the given folder
-Grapple.exe "Dieser PC"      Opens "This PC"
+Grapple.exe "This PC"        Opens "This PC" (the translated name, e.g. "Dieser PC", works as well)
 ```
 
-Settings (view mode, sorting, columns, window geometry, last folder) are stored in the registry under
+Settings (view mode, sorting, columns, window geometry, last folder, language) are stored in the registry under
 `HKCU\Software\TomTitan\Grapple`.
 
 ---
@@ -150,7 +208,8 @@ grapple/
 ├── LICENSE                 MIT License
 ├── README.md               This file
 ├── resources/              Icon, application manifest, Windows resource file, Qt resources
-└── src/                    Source code
+├── src/                    Source code
+└── translations/           Qt Linguist translations (German, French, English plural forms)
 ```
 
 | File | Responsibility |
@@ -165,6 +224,7 @@ grapple/
 | `thumbnailprovider.*` | Asynchronous image thumbnails (thread pool) with cache |
 | `addressbar.*` | Breadcrumb address bar |
 | `fileviews.*` | Details / List / Icons views, rename editor |
+| `localization.*` | User interface language: embedded and external translations, system language detection, setting, translators |
 | `fileentry.h` | Data structure for a single file entry |
 | `pathutil.h` | Path helper functions |
 
@@ -177,7 +237,7 @@ Found a bug or have an idea for an improvement? Please open an issue on GitHub:
 
 Before opening a new issue, please check whether it has already been reported. A helpful bug report includes:
 
-- Grapple version (*Hilfe → Über Grapple* / Help → About Grapple)
+- Grapple version (*Help → About Grapple*)
 - Windows version (e.g. Windows 11 24H2)
 - Steps to reproduce the problem
 - Expected and actual behavior

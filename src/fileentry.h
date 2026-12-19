@@ -7,7 +7,7 @@
 #include <QString>
 #include <QVector>
 
-// One entry of a folder listing (file, folder or – in "Dieser PC" – a drive).
+// One entry of a folder listing (file, folder or – in "This PC" – a drive).
 struct FileEntry
 {
     enum Attribute : quint32 {

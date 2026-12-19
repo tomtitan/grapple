@@ -14,8 +14,8 @@
 
 #include <QWidget>
 
-// Tree for the navigation pane: "Schnellzugriff" (Explorer favorites, a flat list without
-// sub folders) and "Dieser PC" (drives with their folder hierarchy). Sub folders are
+// Tree for the navigation pane: "Quick access" (Explorer favorites, a flat list without
+// sub folders) and "This PC" (drives with their folder hierarchy). Sub folders are
 // loaded lazily when expanded.
 class NavigationModel : public QAbstractItemModel
 {
@@ -44,7 +44,7 @@ public:
     // drive has been reconnected.
     void refreshDrive(const QString &rootPath);
 
-    // Finds (and loads on demand) the node for 'path' below "Dieser PC".
+    // Finds (and loads on demand) the node for 'path' below "This PC".
     // Returns the deepest existing ancestor if the folder itself is not part of the tree.
     QModelIndex locate(const QString &path);
 

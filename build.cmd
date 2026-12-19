@@ -30,6 +30,7 @@ cmake --build "%BUILD_DIR%" --parallel
 if errorlevel 1 goto :error
 
 rem Qt-Laufzeitbibliotheken neben die EXE kopieren
+rem (Uebersetzungen von Grapple und Qt sind als Ressource in der EXE, daher --no-translations)
 windeployqt --no-translations --no-system-d3d-compiler --no-opengl-sw "%BUILD_DIR%\Grapple.exe"
 if errorlevel 1 goto :error
 

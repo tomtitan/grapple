@@ -25,18 +25,23 @@ namespace {
 const QColor kGroupColor(0x1e, 0x39, 0x91);
 const QColor kHiddenColor(0x80, 0x80, 0x80);
 
+// Date and time like Explorer: short format of the Windows regional settings (independent of
+// the user interface language). Locale and format are looked up once; changes to the regional
+// settings take effect on the next start.
 QString formatDate(const QDateTime &dt)
 {
     if (!dt.isValid())
         return QString();
-    return dt.toString(QStringLiteral("dd.MM.yyyy HH:mm"));
+    static const QLocale locale = QLocale::system();
+    static const QString format = locale.dateTimeFormat(QLocale::ShortFormat);
+    return locale.toString(dt, format);
 }
 
 void dateGroup(const QDateTime &dt, int &key, QString &title)
 {
     if (!dt.isValid()) {
         key = 9;
-        title = QStringLiteral("Unbekannt");
+        title = FolderModel::tr("Unknown");
         return;
     }
     const QDate d = dt.date();
@@ -45,21 +50,21 @@ void dateGroup(const QDateTime &dt, int &key, QString &title)
     const QDate monthStart(today.year(), today.month(), 1);
     const QDate yearStart(today.year(), 1, 1);
     if (d >= today) {
-        key = 1; title = QStringLiteral("Heute");
+        key = 1; title = FolderModel::tr("Today");
     } else if (d == today.addDays(-1)) {
-        key = 2; title = QStringLiteral("Gestern");
+        key = 2; title = FolderModel::tr("Yesterday");
     } else if (d >= weekStart) {
-        key = 3; title = QStringLiteral("Anfang dieser Woche");
+        key = 3; title = FolderModel::tr("Earlier this week");
     } else if (d >= weekStart.addDays(-7)) {
-        key = 4; title = QStringLiteral("Letzte Woche");
+        key = 4; title = FolderModel::tr("Last week");
     } else if (d >= monthStart) {
-        key = 5; title = QStringLiteral("Anfang dieses Monats");
+        key = 5; title = FolderModel::tr("Earlier this month");
     } else if (d >= monthStart.addMonths(-1)) {
-        key = 6; title = QStringLiteral("Letzter Monat");
+        key = 6; title = FolderModel::tr("Last month");
     } else if (d >= yearStart) {
-        key = 7; title = QStringLiteral("Anfang dieses Jahres");
+        key = 7; title = FolderModel::tr("Earlier this year");
     } else {
-        key = 8; title = QStringLiteral("Vor langer Zeit");
+        key = 8; title = FolderModel::tr("A long time ago");
     }
 }
 
@@ -103,12 +108,12 @@ QString FolderModel::lookupKey(const QString &path)
 QString FolderModel::columnTitle(int column)
 {
     switch (column) {
-    case NameColumn: return QStringLiteral("Name");
-    case ModifiedColumn: return QStringLiteral("Änderungsdatum");
-    case TypeColumn: return QStringLiteral("Typ");
-    case SizeColumn: return QStringLiteral("Größe");
-    case CreatedColumn: return QStringLiteral("Erstelldatum");
-    case AttributesColumn: return QStringLiteral("Attribute");
+    case NameColumn: return tr("Name");
+    case ModifiedColumn: return tr("Date modified");
+    case TypeColumn: return tr("Type");
+    case SizeColumn: return tr("Size");
+    case CreatedColumn: return tr("Date created");
+    case AttributesColumn: return tr("Attributes");
     default: return QString();
     }
 }
@@ -119,7 +124,7 @@ QString FolderModel::formatSize(qint64 bytes)
         return QString();
     // Explorer shows file sizes in whole KB, rounded up.
     const qint64 kb = (bytes + 1023) / 1024;
-    return QLocale().toString(kb) + QStringLiteral(" KB");
+    return tr("%1 KB").arg(QLocale().toString(kb));
 }
 
 bool FolderModel::setDirectory(const QString &path, QString *error)
@@ -267,35 +272,35 @@ void FolderModel::groupOf(const FileEntry &e, int &key, QString &secondary, QStr
         dateGroup(e.created, key, title);
         break;
     case TypeColumn:
-        title = e.typeName.isEmpty() ? QStringLiteral("Unbekannt") : e.typeName;
+        title = e.typeName.isEmpty() ? tr("Unknown") : e.typeName;
         secondary = title;
         break;
     case SizeColumn: {
         const qint64 s = e.size;
         if (e.isDir && !e.isDrive) {
-            key = 0; title = QStringLiteral("Ordner");
+            key = 0; title = tr("Folder");
         } else if (s < 0) {
-            key = 9; title = QStringLiteral("Unbestimmt");
+            key = 9; title = tr("Unspecified");
         } else if (s == 0) {
-            key = 1; title = QStringLiteral("Leer (0 KB)");
+            key = 1; title = tr("Empty (0 KB)");
         } else if (s <= 16 * 1024LL) {
-            key = 2; title = QStringLiteral("Sehr klein (0 - 16 KB)");
+            key = 2; title = tr("Tiny (0 - 16 KB)");
         } else if (s <= 1024LL * 1024) {
-            key = 3; title = QStringLiteral("Klein (16 KB - 1 MB)");
+            key = 3; title = tr("Small (16 KB - 1 MB)");
         } else if (s <= 128LL * 1024 * 1024) {
-            key = 4; title = QStringLiteral("Mittel (1 - 128 MB)");
+            key = 4; title = tr("Medium (1 - 128 MB)");
         } else if (s <= 1024LL * 1024 * 1024) {
-            key = 5; title = QStringLiteral("Groß (128 MB - 1 GB)");
+            key = 5; title = tr("Large (128 MB - 1 GB)");
         } else if (s <= 4LL * 1024 * 1024 * 1024) {
-            key = 6; title = QStringLiteral("Sehr groß (1 - 4 GB)");
+            key = 6; title = tr("Huge (1 - 4 GB)");
         } else {
-            key = 7; title = QStringLiteral("Riesig (> 4 GB)");
+            key = 7; title = tr("Gigantic (> 4 GB)");
         }
         break;
     }
     case AttributesColumn: {
         const QString a = attributeString(e);
-        title = a.isEmpty() ? QStringLiteral("(Keine Attribute)") : a;
+        title = a.isEmpty() ? tr("(No attributes)") : a;
         key = a.isEmpty() ? 0 : 1;
         secondary = a;
         break;
@@ -560,7 +565,7 @@ QVariant FolderModel::data(const QModelIndex &index, int role) const
             if (e->isDrive) {
                 if (e->size < 0)
                     return QString();
-                return QStringLiteral("%1 frei von %2")
+                return tr("%1 free of %2")
                     .arg(QLocale().formattedDataSize(e->freeBytes, 1, QLocale::DataSizeTraditionalFormat),
                          QLocale().formattedDataSize(e->size, 1, QLocale::DataSizeTraditionalFormat));
             }
@@ -593,15 +598,15 @@ QVariant FolderModel::data(const QModelIndex &index, int role) const
     case Qt::ToolTipRole: {
         if (index.column() != NameColumn)
             return QVariant();
-        QString tip = QStringLiteral("Typ: %1").arg(e->typeName);
+        QString tip = tr("Type: %1").arg(e->typeName);
         if (e->isDrive && e->size >= 0)
-            tip += QStringLiteral("\nFreier Speicher: %1\nGesamtgröße: %2")
+            tip += QLatin1Char('\n') + tr("Free space: %1\nTotal size: %2")
                        .arg(QLocale().formattedDataSize(e->freeBytes, 1, QLocale::DataSizeTraditionalFormat),
                             QLocale().formattedDataSize(e->size, 1, QLocale::DataSizeTraditionalFormat));
         else if (!e->isDir)
-            tip += QStringLiteral("\nGröße: %1").arg(QLocale().formattedDataSize(e->size, 1, QLocale::DataSizeTraditionalFormat));
+            tip += QLatin1Char('\n') + tr("Size: %1").arg(QLocale().formattedDataSize(e->size, 1, QLocale::DataSizeTraditionalFormat));
         if (e->modified.isValid())
-            tip += QStringLiteral("\nÄnderungsdatum: %1").arg(formatDate(e->modified));
+            tip += QLatin1Char('\n') + tr("Date modified: %1").arg(formatDate(e->modified));
         return tip;
     }
     case PathRole:
@@ -656,18 +661,18 @@ bool FolderModel::setData(const QModelIndex &index, const QVariant &value, int r
         return false;
     static const QRegularExpression invalid(QStringLiteral("[\\\\/:*?\"<>|]"));
     if (newName.contains(invalid)) {
-        Q_EMIT errorOccurred(QStringLiteral("Ein Dateiname darf keines der folgenden Zeichen enthalten:\n\\ / : * ? \" < > |"));
+        Q_EMIT errorOccurred(tr("A file name can't contain any of the following characters:\n\\ / : * ? \" < > |"));
         return false;
     }
     const QString oldPath = e->path;
     const QString newPath = PathUtil::join(m_directory, newName);
     if (!PathUtil::equals(oldPath, newPath) && QFileInfo::exists(newPath)) {
-        Q_EMIT errorOccurred(QStringLiteral("In diesem Ordner ist bereits ein Element mit dem Namen \"%1\" vorhanden.").arg(newName));
+        Q_EMIT errorOccurred(tr("There is already an item named \"%1\" in this folder.").arg(newName));
         return false;
     }
     if (!QDir().rename(oldPath, newPath)) {
-        Q_EMIT errorOccurred(QStringLiteral("\"%1\" konnte nicht umbenannt werden.\nDas Element wird möglicherweise "
-                                            "gerade verwendet oder Sie haben keine Berechtigung.").arg(e->name));
+        Q_EMIT errorOccurred(tr("\"%1\" could not be renamed.\nThe item may be in use, or you may not have "
+                                "permission.").arg(e->name));
         return false;
     }
 

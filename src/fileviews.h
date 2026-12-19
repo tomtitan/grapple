@@ -44,7 +44,7 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
 };
 
-// "Liste" and "Symbole" views.
+// "List" and "Icons" views.
 class ItemsView : public QListView
 {
     Q_OBJECT

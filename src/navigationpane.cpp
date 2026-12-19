@@ -19,8 +19,8 @@ NavigationPane::NavigationPane(NavigationModel *model, QWidget *parent)
 
     // Header: toggles the favorites list.
     m_header = new QToolButton(this);
-    m_header->setText(QStringLiteral("Schnellzugriff"));
-    m_header->setToolTip(QStringLiteral("Schnellzugriff ein-/ausblenden"));
+    m_header->setText(tr("Quick access"));
+    m_header->setToolTip(tr("Show/hide Quick access"));
     m_header->setCheckable(true);
     m_header->setChecked(true);
     m_header->setAutoRaise(true);

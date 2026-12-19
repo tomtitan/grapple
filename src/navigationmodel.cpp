@@ -130,7 +130,7 @@ void NavigationModel::buildRoots()
 
     auto fav = std::make_unique<Node>();
     fav->kind = FavoritesSection;
-    fav->label = QStringLiteral("Schnellzugriff");
+    fav->label = tr("Quick access");
     fav->icon = starIcon();
     fav->parent = m_root.get();
     m_favorites = fav.get();
@@ -138,7 +138,7 @@ void NavigationModel::buildRoots()
 
     auto pc = std::make_unique<Node>();
     pc->kind = ComputerSection;
-    pc->label = QStringLiteral("Dieser PC");
+    pc->label = tr("This PC");
     pc->icon = m_iconProvider.icon(QFileIconProvider::Computer);
     pc->parent = m_root.get();
     m_computer = pc.get();

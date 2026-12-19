@@ -5,12 +5,14 @@
 #include "pathutil.h"
 
 #include <QClipboard>
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QHash>
+#include <QLocale>
 #include <QMessageBox>
 #include <QMutex>
 #include <QMutexLocker>
@@ -674,7 +676,7 @@ bool openFile(QWidget *owner, const QString &path, QString *error)
         wchar_t *buf = nullptr;
         FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
                        nullptr, err, 0, reinterpret_cast<LPWSTR>(&buf), 0, nullptr);
-        *error = buf ? QString::fromWCharArray(buf).trimmed() : QStringLiteral("Fehler %1").arg(err);
+        *error = buf ? QString::fromWCharArray(buf).trimmed() : QCoreApplication::translate("ShellIntegration", "Error %1").arg(err);
         if (buf)
             LocalFree(buf);
     }
@@ -684,7 +686,7 @@ bool openFile(QWidget *owner, const QString &path, QString *error)
     if (QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
         return true;
     if (error)
-        *error = QStringLiteral("Für diese Datei ist keine Anwendung zugeordnet.");
+        *error = QCoreApplication::translate("ShellIntegration", "No app is associated with this file.");
     return false;
 #endif
 }
@@ -700,9 +702,11 @@ bool deleteItems(QWidget *owner, const QStringList &paths, bool toRecycleBin)
         return false;
     if (!toRecycleBin) {
         const QString question = paths.size() == 1
-            ? QStringLiteral("Möchten Sie \"%1\" endgültig löschen?").arg(PathUtil::fileName(paths.first()))
-            : QStringLiteral("Möchten Sie diese %1 Elemente endgültig löschen?").arg(paths.size());
-        if (QMessageBox::warning(owner, QStringLiteral("Endgültig löschen"), question,
+            ? QCoreApplication::translate("ShellIntegration", "Are you sure you want to permanently delete \"%1\"?")
+                  .arg(PathUtil::fileName(paths.first()))
+            : QCoreApplication::translate("ShellIntegration", "Are you sure you want to permanently delete these %n items?", nullptr,
+                                          int(paths.size()));
+        if (QMessageBox::warning(owner, QCoreApplication::translate("ShellIntegration", "Delete permanently"), question,
                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
             return false;
     }
@@ -792,11 +796,11 @@ void showProperties(QWidget *owner, const QStringList &paths)
     invokeVerb(owner, paths, "properties");
 #else
     const QFileInfo fi(paths.first());
-    QMessageBox::information(owner, QStringLiteral("Eigenschaften"),
-                             QStringLiteral("%1\n\nGröße: %2 Bytes\nGeändert: %3")
+    QMessageBox::information(owner, QCoreApplication::translate("ShellIntegration", "Properties"),
+                             QCoreApplication::translate("ShellIntegration", "%1\n\nSize: %2 bytes\nModified: %3")
                                  .arg(PathUtil::toNative(fi.absoluteFilePath()))
                                  .arg(fi.size())
-                                 .arg(fi.lastModified().toString(QStringLiteral("dd.MM.yyyy HH:mm"))));
+                                 .arg(QLocale::system().toString(fi.lastModified(), QLocale::ShortFormat)));
 #endif
 }
 

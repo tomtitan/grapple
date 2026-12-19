@@ -61,6 +61,7 @@ private:
     void createCentralWidgets();
     void createStatusBar();
     void loadSettings(const QString &startPath);
+    void takeHistory(const MainWindow &other);
     void saveSettings();
 
     // Navigation
@@ -124,6 +125,10 @@ private:
     void showShortcutHelp();
     void showAbout();
 
+    // Language
+    void createLanguageMenu(QMenu *menu);
+    void changeLanguage(const QString &code);
+
     // Data
     ThumbnailProvider *m_thumbnails = nullptr;
     FolderModel *m_model = nullptr;
@@ -133,8 +138,8 @@ private:
     AddressBar *m_address = nullptr;
     QSplitter *m_splitter = nullptr;
     NavigationPane *m_navPane = nullptr;
-    QTreeView *m_navView = nullptr; // "Dieser PC" tree
-    QTreeView *m_favView = nullptr; // "Schnellzugriff" list
+    QTreeView *m_navView = nullptr; // "This PC" tree
+    QTreeView *m_favView = nullptr; // "Quick access" list
     QTreeView *m_treeNavSource = nullptr; // view whose current item m_treeNavTimer follows
     QStackedWidget *m_stack = nullptr;
     DetailsView *m_details = nullptr;

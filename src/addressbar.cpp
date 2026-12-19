@@ -91,7 +91,7 @@ void AddressBar::setPath(const QString &path)
 
 void AddressBar::startEditing()
 {
-    m_edit->setText(m_path.isEmpty() ? QStringLiteral("Dieser PC") : PathUtil::toNative(m_path));
+    m_edit->setText(m_path.isEmpty() ? tr("This PC") : PathUtil::toNative(m_path));
     m_stack->setCurrentWidget(m_edit);
     m_edit->setFocus(Qt::ShortcutFocusReason);
     m_edit->selectAll();
@@ -171,7 +171,7 @@ void AddressBar::fillSubfolderMenu(QMenu *menu, const QString &folder)
     collator.setCaseSensitivity(Qt::CaseInsensitive);
     std::sort(names.begin(), names.end(), [&](const QString &a, const QString &b) { return collator.compare(a, b) < 0; });
     if (names.isEmpty()) {
-        QAction *a = menu->addAction(QStringLiteral("(Keine Unterordner)"));
+        QAction *a = menu->addAction(tr("(No subfolders)"));
         a->setEnabled(false);
         return;
     }
@@ -216,9 +216,9 @@ void AddressBar::rebuildCrumbs()
     m_overflow->hide();
     m_crumbLayout->addWidget(m_overflow);
 
-    // Build (path, label) pairs: "Dieser PC" > drive > folders...
+    // Build (path, label) pairs: "This PC" > drive > folders...
     QList<QPair<QString, QString>> parts;
-    parts.append({QString(), QStringLiteral("Dieser PC")});
+    parts.append({QString(), tr("This PC")});
     if (!m_path.isEmpty()) {
         QString root;
         if (m_path.size() >= 3 && m_path.at(1) == QLatin1Char(':'))

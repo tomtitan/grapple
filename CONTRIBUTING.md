@@ -12,7 +12,7 @@ contributions, so **pull requests are not accepted** and are disabled for this r
 Please open an issue on [GitHub Issues](https://github.com/tomtitan/grapple/issues).
 Before opening a new issue, please check whether it has already been reported. A helpful bug report includes:
 
-- Grapple version (*Hilfe → Über Grapple* / Help → About Grapple)
+- Grapple version (*Help → About Grapple*)
 - Windows version (e.g. Windows 11 24H2)
 - Steps to reproduce the problem
 - Expected and actual behavior
