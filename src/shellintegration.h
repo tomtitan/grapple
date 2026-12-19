@@ -53,6 +53,8 @@ struct ContextMenuResult
 
 // Classic Explorer context menu for one or more items (all in the same folder).
 // 'atCursor' uses the current mouse position, otherwise 'globalPos' (logical Qt coordinates).
+// For a single folder pinned to Quick Access "An Schnellzugriff anheften" is replaced by
+// "Vom Schnellzugriff lösen" (see quickAccessPinnedFolders()).
 ContextMenuResult showItemMenu(QWidget *owner, const QStringList &paths, const QPoint &globalPos,
                                bool atCursor, bool canRename,
                                const QList<MenuEntry> &extraTop = {});
@@ -81,6 +83,7 @@ bool invokeVerb(QWidget *owner, const QStringList &paths, const char *verb);
 void showProperties(QWidget *owner, const QStringList &paths);
 
 // Folders pinned to Quick Access in Windows Explorer. Blocking; call from a worker thread.
+// Also remembers their Quick Access items for the pin entry of showItemMenu().
 QStringList quickAccessPinnedFolders();
 
 // Puts the files on the clipboard like Explorer does (Ctrl+C / Ctrl+X).

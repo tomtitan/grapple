@@ -10,7 +10,10 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QHash>
 #include <QMessageBox>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QMimeData>
 #include <QScreen>
 #include <QStyleHints>
@@ -65,9 +68,24 @@ const GUID kBHID_DataObject = {0xb8c0bd9f, 0xed24, 0x455c, {0x83, 0xe6, 0xd5, 0x
 constexpr UINT kShellFirst = 1;
 constexpr UINT kShellLast = 0x6FFF;
 constexpr UINT kExtraBase = 0x7000;
+constexpr UINT kQuickAccessFirst = 0x8000; // ids of the Quick Access item menu (see runMenu)
+constexpr UINT kQuickAccessLast = 0xEFFF;
 
 IContextMenu2 *g_menu2 = nullptr;
 IContextMenu3 *g_menu3 = nullptr;
+
+// Absolute ID lists of the pinned Quick Access items (key: lower case path), filled by
+// quickAccessPinnedFolders() in a worker thread. ID lists are plain memory blocks and
+// can be used from any thread. A context menu created through these items offers
+// "Vom Schnellzugriff lösen"; one created through the file system parent folder only
+// "An Schnellzugriff anheften".
+QMutex g_quickAccessMutex;
+QHash<QString, QByteArray> g_quickAccessIds;
+
+QString quickAccessKey(const QString &path)
+{
+    return PathUtil::normalize(path).toLower();
+}
 
 struct PidlList
 {
@@ -188,9 +206,48 @@ void invokeCommand(QWidget *owner, IContextMenu *cm, UINT offset, POINT pt, cons
     cm->InvokeCommand(reinterpret_cast<LPCMINVOKECOMMANDINFO>(&info));
 }
 
+// Returns the id of the top level item of 'menu' whose verb is 'verb' (case insensitive)
+// and its position, or 0 if there is none.
+UINT findVerb(HMENU menu, IContextMenu *cm, UINT first, UINT last, const char *verb, int *position = nullptr)
+{
+    const int count = GetMenuItemCount(menu);
+    for (int i = 0; i < count; ++i) {
+        const UINT id = GetMenuItemID(menu, i);
+        if (id == UINT(-1) || id < first || id > last)
+            continue;
+        if (verbOf(cm, id - first).compare(QLatin1String(verb), Qt::CaseInsensitive) == 0) {
+            if (position)
+                *position = i;
+            return id;
+        }
+    }
+    return 0;
+}
+
+// Replaces "An Schnellzugriff anheften" in 'menu' by "Vom Schnellzugriff lösen" taken from
+// the menu of the folder's Quick Access item ('qaCm', filled into 'qaMenu'). Returns false
+// if there is nothing to replace.
+bool replacePinEntry(HMENU menu, IContextMenu *cm, HMENU qaMenu, IContextMenu *qaCm)
+{
+    int pinPos = -1;
+    if (!findVerb(menu, cm, kShellFirst, kShellLast, "pintohome", &pinPos))
+        return false;
+    if (FAILED(qaCm->QueryContextMenu(qaMenu, 0, kQuickAccessFirst, kQuickAccessLast, CMF_NORMAL)))
+        return false;
+    const UINT unpinId = findVerb(qaMenu, qaCm, kQuickAccessFirst, kQuickAccessLast, "unpinfromhome");
+    if (!unpinId)
+        return false;
+    wchar_t text[256] = {};
+    if (GetMenuStringW(qaMenu, unpinId, text, 255, MF_BYCOMMAND) <= 0)
+        return false;
+    return ModifyMenuW(menu, UINT(pinPos), MF_BYPOSITION | MF_STRING, unpinId, text) != FALSE;
+}
+
+// 'quickAccessCm' (optional): context menu of the item's Quick Access entry; used to offer
+// "Vom Schnellzugriff lösen" instead of "An Schnellzugriff anheften" for a pinned folder.
 ContextMenuResult runMenu(QWidget *owner, IContextMenu *cm, POINT pt, UINT flags,
                           const QList<MenuEntry> &extraTop, bool interceptOpen, bool canRename,
-                          const QString &directory)
+                          const QString &directory, IContextMenu *quickAccessCm = nullptr)
 {
     ContextMenuResult result;
     HMENU menu = CreatePopupMenu();
@@ -198,6 +255,13 @@ ContextMenuResult runMenu(QWidget *owner, IContextMenu *cm, POINT pt, UINT flags
         DestroyMenu(menu);
         result.kind = ContextMenuResult::Unsupported;
         return result;
+    }
+
+    HMENU qaMenu = nullptr;
+    if (quickAccessCm) {
+        qaMenu = CreatePopupMenu();
+        if (!replacePinEntry(menu, cm, qaMenu, quickAccessCm))
+            quickAccessCm = nullptr;
     }
 
     if (!extraTop.isEmpty()) {
@@ -226,6 +290,11 @@ ContextMenuResult runMenu(QWidget *owner, IContextMenu *cm, POINT pt, UINT flags
 
     if (cmd == 0) {
         result.kind = ContextMenuResult::Cancelled;
+    } else if (quickAccessCm && cmd >= kQuickAccessFirst && cmd <= kQuickAccessLast) {
+        const UINT offset = cmd - kQuickAccessFirst;
+        result.verb = verbOf(quickAccessCm, offset);
+        invokeCommand(owner, quickAccessCm, offset, pt, directory);
+        result.kind = ContextMenuResult::Executed;
     } else if (cmd >= kExtraBase) {
         result.kind = ContextMenuResult::Extra;
         result.extraId = int(cmd - kExtraBase);
@@ -245,7 +314,28 @@ ContextMenuResult runMenu(QWidget *owner, IContextMenu *cm, POINT pt, UINT flags
         }
     }
     DestroyMenu(menu);
+    if (qaMenu)
+        DestroyMenu(qaMenu);
     return result;
+}
+
+// Creates the context menu of the Quick Access item for 'path' if the folder is pinned
+// (cache of quickAccessPinnedFolders()). Cheap for folders that are not pinned.
+bool quickAccessContextMenu(QWidget *owner, const QString &path, ComPtr<IContextMenu> &cm)
+{
+    QByteArray id;
+    {
+        const QMutexLocker lock(&g_quickAccessMutex);
+        id = g_quickAccessIds.value(quickAccessKey(path));
+    }
+    if (id.isEmpty())
+        return false;
+    ComPtr<IShellFolder> quickAccess;
+    PCUITEMID_CHILD child = nullptr;
+    const auto pidl = reinterpret_cast<PCIDLIST_ABSOLUTE>(id.constData());
+    if (FAILED(SHBindToParent(pidl, IID_IShellFolder, quickAccess.putVoid(), &child)))
+        return false;
+    return SUCCEEDED(quickAccess->GetUIObjectOf(hwndOf(owner), 1, &child, IID_IContextMenu, nullptr, cm.putVoid()));
 }
 
 // Creates the IContextMenu for items that share the same parent folder.
@@ -454,12 +544,16 @@ ContextMenuResult showItemMenu(QWidget *owner, const QStringList &paths, const Q
         flags |= CMF_EXTENDEDVERBS;
 
     bool singleFolder = false;
+    ComPtr<IContextMenu> quickAccessCm;
     if (paths.size() == 1) {
         const QFileInfo fi(paths.first());
         singleFolder = fi.isDir();
+        // A pinned folder gets "Vom Schnellzugriff lösen" (only a hash lookup otherwise).
+        if (singleFolder)
+            quickAccessContextMenu(owner, paths.first(), quickAccessCm);
     }
     return runMenu(owner, cm.get(), menuPoint(owner, globalPos, atCursor), flags, extraTop, singleFolder,
-                   canRename, PathUtil::parentOf(paths.first()));
+                   canRename, PathUtil::parentOf(paths.first()), quickAccessCm.get());
 #else
     Q_UNUSED(owner) Q_UNUSED(paths) Q_UNUSED(globalPos) Q_UNUSED(atCursor) Q_UNUSED(canRename) Q_UNUSED(extraTop)
     ContextMenuResult r;
@@ -711,6 +805,7 @@ QStringList quickAccessPinnedFolders()
     QStringList pinned;
 #ifdef Q_OS_WIN
     QStringList all;
+    QHash<QString, QByteArray> ids;
     const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     {
         ComPtr<IShellItem> quickAccess;
@@ -740,16 +835,14 @@ QStringList quickAccessPinnedFolders()
                     if (FAILED(item->BindToHandler(nullptr, kBHID_SFUIObject, IID_IContextMenu, cm.putVoid())))
                         continue;
                     HMENU menu = CreatePopupMenu();
-                    if (SUCCEEDED(cm->QueryContextMenu(menu, 0, kShellFirst, kShellLast, CMF_NORMAL))) {
-                        const int count = GetMenuItemCount(menu);
-                        for (int i = 0; i < count; ++i) {
-                            const UINT id = GetMenuItemID(menu, i);
-                            if (id == UINT(-1) || id < kShellFirst || id > kShellLast)
-                                continue;
-                            if (verbOf(cm.get(), id - kShellFirst).compare(QLatin1String("unpinfromhome"), Qt::CaseInsensitive) == 0) {
-                                pinned << path;
-                                break;
-                            }
+                    if (SUCCEEDED(cm->QueryContextMenu(menu, 0, kShellFirst, kShellLast, CMF_NORMAL))
+                        && findVerb(menu, cm.get(), kShellFirst, kShellLast, "unpinfromhome")) {
+                        pinned << path;
+                        PIDLIST_ABSOLUTE pidl = nullptr;
+                        if (SUCCEEDED(SHGetIDListFromObject(item.get(), &pidl)) && pidl) {
+                            ids.insert(quickAccessKey(path),
+                                       QByteArray(reinterpret_cast<const char *>(pidl), int(ILGetSize(pidl))));
+                            CoTaskMemFree(pidl);
                         }
                     }
                     DestroyMenu(menu);
@@ -759,6 +852,10 @@ QStringList quickAccessPinnedFolders()
     }
     if (SUCCEEDED(init))
         CoUninitialize();
+    {
+        const QMutexLocker lock(&g_quickAccessMutex);
+        g_quickAccessIds = std::move(ids);
+    }
     if (pinned.isEmpty())
         pinned = all; // pin state could not be determined -> show everything from Quick Access
 #endif

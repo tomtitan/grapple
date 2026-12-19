@@ -17,7 +17,7 @@ It is written in C++17 with Qt 6 Widgets and integrates directly with the Window
 ## Features
 
 ### Navigation
-- **Navigation pane (left):** on top a collapsible "Quick Access" list (the folders pinned in Windows Explorer). Its height fits its content, so it is always reachable without scrolling; a single click opens the folder. Below it "This PC" with all drives as an expandable tree. Subfolders load lazily on expand.
+- **Navigation pane (left):** on top a collapsible "Quick Access" list (the folders pinned in Windows Explorer). Its height fits its content, so it is always reachable without scrolling; a single click opens the folder. The last height is restored on start, so the layout does not jump while the pinned folders are still loading, and the list always starts expanded. Below it "This PC" with all drives as an expandable tree. Subfolders load lazily on expand. Right-click the "Quick Access" header to reload it after pinning folders in Windows Explorer.
 - **Tree sync:** the tree follows the content pane. Changing folders expands the path and selects the current folder.
 - **Address bar:** breadcrumb with subfolder drop-down menus (›). Clicking the empty area, `Alt+D`, `Ctrl+L` or `F4` switches to text input with auto-completion and environment variable expansion (e.g. `%USERPROFILE%`).
 - **History:** Back/Forward via `Alt+Left` / `Alt+Right`, `Backspace` and mouse buttons 4/5. `Alt+Up` goes to the parent folder.
@@ -39,6 +39,7 @@ It is written in C++17 with Qt 6 Widgets and integrates directly with the Window
 ### File operations
 - Double-click / `Enter` opens files with the associated application; folders and shortcuts to folders open inside Grapple.
 - Native **Windows Shell context menu** including shell extensions ("Send to", "Open with", "New", dynamically filled submenus such as "PowerShell 7", …). The background menu adds View / Sort / Group entries. Context menus follow the Windows light/dark theme.
+- **Pin state everywhere:** a pinned folder offers "Unpin from Quick Access" in every view (Quick Access list, folder tree and file list), not just in Quick Access as in Windows Explorer. All other entries stay those of the normal folder menu. Pinning or unpinning updates the Quick Access list immediately.
 - `Del` moves to the Recycle Bin, `Shift+Del` deletes permanently (with confirmation).
 - Cut / Copy / Paste compatible with Windows Explorer.
 - Drag & drop, including onto tree nodes.
@@ -158,9 +159,9 @@ grapple/
 | `mainwindow.*` | Main window, actions, menus, navigation/history, tree ↔ content synchronisation |
 | `foldermodel.*` | Folder content model: filtering, sorting, two-level grouping, rename, drag & drop |
 | `navigationmodel.*` | "Quick Access" / "This PC" tree, lazy loading of subfolders |
-| `navigationpane.*` | Left pane: collapsible "Quick Access" list (height fits content) above the "This PC" tree |
+| `navigationpane.*` | Left pane: collapsible "Quick Access" list (height fits content, restored on start) above the "This PC" tree |
 | `directoryreader.*` | Folder enumeration incl. Windows attributes (`FindFirstFileExW`), type names, drives |
-| `shellintegration.*` | Windows Shell: context menus (`IContextMenu2/3`), Recycle Bin / copy (`SHFileOperationW`), open, properties, Quick Access, clipboard |
+| `shellintegration.*` | Windows Shell: context menus (`IContextMenu2/3`, "Unpin from Quick Access" for pinned folders in every view), Recycle Bin / copy (`SHFileOperationW`), open, properties, Quick Access, clipboard |
 | `thumbnailprovider.*` | Asynchronous image thumbnails (thread pool) with cache |
 | `addressbar.*` | Breadcrumb address bar |
 | `fileviews.*` | Details / List / Icons views, rename editor |
