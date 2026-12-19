@@ -92,13 +92,25 @@ void NavigationPane::setupRoots()
 
 void NavigationPane::updateFavoritesHeight()
 {
+    const int frame = 2 * m_favView->frameWidth();
     const int rows = m_model->rowCount(m_model->favoritesIndex());
-    const int rowHeight = rows > 0 ? m_favView->sizeHintForRow(0) : 0;
-    int h = rows * qMax(rowHeight, 0) + 2 * m_favView->frameWidth();
+    int rowHeight = rows > 0 ? m_favView->sizeHintForRow(0) : 0;
+    if (rowHeight > 0)
+        m_rowHeight = rowHeight;
+    else
+        rowHeight = m_rowHeight;
+
+    // While the favorites are still loading, keep the height of the last session so
+    // the drive tree does not jump once they arrive.
+    m_contentHeight = rows * rowHeight + frame;
+    if (!m_favoritesLoaded)
+        m_contentHeight = qMax(m_contentHeight, m_restoredHeight);
+
+    int h = m_contentHeight;
     // Keep enough room for the drive tree; beyond that the list scrolls.
     if (height() > 0)
-        h = qMin(h, qMax(height() / 2, rowHeight * 3 + 2 * m_favView->frameWidth()));
-    m_favView->setFixedHeight(h);
+        h = qMin(h, qMax(height() / 2, rowHeight * 3 + frame));
+    m_favView->setFixedHeight(qMax(h, frame));
 }
 
 void NavigationPane::resizeEvent(QResizeEvent *event)
@@ -107,14 +119,16 @@ void NavigationPane::resizeEvent(QResizeEvent *event)
     updateFavoritesHeight();
 }
 
-bool NavigationPane::favoritesExpanded() const
+void NavigationPane::setRestoredFavoritesHeight(int height)
 {
-    return m_header->isChecked();
+    m_restoredHeight = height;
+    updateFavoritesHeight();
 }
 
-void NavigationPane::setFavoritesExpanded(bool expanded)
+void NavigationPane::setFavoritesLoaded()
 {
-    m_header->setChecked(expanded);
+    m_favoritesLoaded = true;
+    updateFavoritesHeight();
 }
 
 QTreeView *NavigationPane::focusedView() const

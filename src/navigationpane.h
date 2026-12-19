@@ -22,8 +22,15 @@ public:
     QTreeView *favoritesView() const { return m_favView; }
     QTreeView *treeView() const { return m_treeView; }
 
-    bool favoritesExpanded() const;
-    void setFavoritesExpanded(bool expanded);
+    // Height of the favorites list needed for all its entries (without the cap that
+    // keeps room for the drive tree). Saved on exit and restored on the next start.
+    int favoritesHeight() const { return m_contentHeight; }
+
+    // Height to keep while the favorites are still being loaded (< 0 = none).
+    void setRestoredFavoritesHeight(int height);
+
+    // Called once the favorites have been read: from now on the height follows the entries.
+    void setFavoritesLoaded();
 
     // The view of this pane that has the keyboard focus, or nullptr.
     QTreeView *focusedView() const;
@@ -43,4 +50,8 @@ private:
     QToolButton *m_header = nullptr;
     QTreeView *m_favView = nullptr;
     QTreeView *m_treeView = nullptr;
+    int m_restoredHeight = -1;
+    int m_contentHeight = 0;
+    int m_rowHeight = 0;
+    bool m_favoritesLoaded = false;
 };

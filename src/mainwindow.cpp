@@ -563,7 +563,7 @@ void MainWindow::loadSettings(const QString &startPath)
     if (!headerState.isEmpty())
         m_details->header()->restoreState(headerState);
     m_actNavPane->setChecked(s.value(QStringLiteral("window/navigationPane"), true).toBool());
-    m_navPane->setFavoritesExpanded(s.value(QStringLiteral("window/quickAccess"), true).toBool());
+    m_navPane->setRestoredFavoritesHeight(s.value(QStringLiteral("window/quickAccessHeight"), -1).toInt());
 
     const bool showHidden = s.value(QStringLiteral("filter/hidden"), false).toBool();
     const bool showSystem = s.value(QStringLiteral("filter/system"), false).toBool();
@@ -622,7 +622,8 @@ void MainWindow::saveSettings()
     s.setValue(QStringLiteral("window/geometry"), saveGeometry());
     s.setValue(QStringLiteral("window/splitter"), m_splitter->saveState());
     s.setValue(QStringLiteral("window/navigationPane"), m_actNavPane->isChecked());
-    s.setValue(QStringLiteral("window/quickAccess"), m_navPane->favoritesExpanded());
+    s.setValue(QStringLiteral("window/quickAccessHeight"), m_navPane->favoritesHeight());
+    s.remove(QStringLiteral("window/quickAccess")); // obsolete: the list is always expanded on start
     s.setValue(QStringLiteral("details/header"), m_details->header()->saveState());
     s.setValue(QStringLiteral("filter/hidden"), m_model->showHidden());
     s.setValue(QStringLiteral("filter/system"), m_model->showSystem());
@@ -922,6 +923,7 @@ void MainWindow::applyFavorites(const QStringList &paths)
     }
     m_syncingTree = true;
     m_navModel->setFavorites(list);
+    m_navPane->setFavoritesLoaded();
     m_syncingTree = false;
     syncTree();
 }
