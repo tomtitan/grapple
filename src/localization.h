@@ -7,7 +7,7 @@
 #include <QString>
 
 // User interface language. English is the source language; every other language is an
-// embedded catalog ":/i18n/grapple_<code>.qm" that also contains Qt's own translations
+// embedded catalog ":/i18n/grapple_<code>.qm" that also contains the translations of Qt
 // (merged at build time). Adding a .ts file in CMakeLists.txt adds the language here.
 // Optionally "<exe dir>/translations/grapple_<code>.qm" adds a language without rebuilding
 // or overrides texts of an embedded one.

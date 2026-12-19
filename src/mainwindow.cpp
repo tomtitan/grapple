@@ -6,6 +6,7 @@
 #include "directoryreader.h"
 #include "fileentry.h"
 #include "fileviews.h"
+#include "icons.h"
 #include "localization.h"
 #include "foldermodel.h"
 #include "navigationmodel.h"
@@ -18,7 +19,10 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QCloseEvent>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QHeaderView>
@@ -27,11 +31,10 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMouseEvent>
-#include <QPainter>
-#include <QPixmap>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
+#include <QScreen>
 #include <QScrollBar>
 #include <QSettings>
 #include <QSlider>
@@ -39,11 +42,13 @@
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
+#include <QTextBrowser>
 #include <QThread>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
 #include <QTreeView>
+#include <QVBoxLayout>
 
 #include <algorithm>
 
@@ -87,48 +92,6 @@ QString expandEnvironment(QString text)
         from = m.capturedStart() + value.size();
     }
     return text;
-}
-
-// Icon for the list view: two columns of "small icon + name" rows, like Explorer.
-// Drawn on a 16x16 grid in the style of Qt's built-in view icons (framed white plate
-// with a bluish glow at the bottom), so it matches the icons and details buttons.
-QIcon listViewIcon()
-{
-    QIcon icon;
-    for (const int scale : {1, 2, 3, 4}) {
-        QPixmap pm(16 * scale, 16 * scale);
-        pm.fill(Qt::transparent);
-        QPainter p(&pm);
-        p.scale(scale, scale);
-
-        // Frame with softened corners
-        p.fillRect(QRect(1, 0, 14, 16), Qt::black);
-        p.fillRect(QRect(0, 1, 16, 14), Qt::black);
-        const QColor cornerShade(0, 0, 0, 48);
-        for (const QPoint &c : {QPoint(0, 0), QPoint(15, 0), QPoint(0, 15), QPoint(15, 15)})
-            p.fillRect(QRect(c, QSize(1, 1)), cornerShade);
-
-        // Plate
-        QLinearGradient plate(0, 9, 0, 15);
-        plate.setColorAt(0.0, Qt::white);
-        plate.setColorAt(1.0, QColor(177, 219, 255));
-        p.fillRect(QRect(1, 1, 14, 14), plate);
-        p.fillRect(QRect(1, 1, 1, 1), QColor(130, 131, 132));
-        p.fillRect(QRect(14, 1, 1, 1), QColor(130, 131, 132));
-        p.fillRect(QRect(1, 14, 1, 1), QColor(72, 104, 132));
-        p.fillRect(QRect(14, 14, 1, 1), QColor(72, 104, 132));
-
-        // Two columns, four rows: dot (item icon) followed by a short line (name)
-        for (const int y : {4, 6, 8, 10}) {
-            for (const int x : {2, 9}) {
-                p.fillRect(QRect(x, y, 1, 1), Qt::black);
-                p.fillRect(QRect(x + 2, y, 3, 1), Qt::black);
-            }
-        }
-        p.end();
-        icon.addPixmap(pm);
-    }
-    return icon;
 }
 
 // Name of the virtual location "This PC" on the command line or in the address bar:
@@ -215,21 +178,19 @@ MainWindow::~MainWindow()
 
 void MainWindow::createActions()
 {
-    QStyle *st = style();
-
-    m_actBack = new QAction(st->standardIcon(QStyle::SP_ArrowBack), tr("&Back"), this);
+    m_actBack = new QAction(Icons::icon(Icons::Id::Back), tr("&Back"), this);
     m_actBack->setShortcuts({QKeySequence(Qt::ALT | Qt::Key_Left), QKeySequence(Qt::Key_Backspace)});
     connect(m_actBack, &QAction::triggered, this, &MainWindow::goBack);
 
-    m_actForward = new QAction(st->standardIcon(QStyle::SP_ArrowForward), tr("&Forward"), this);
+    m_actForward = new QAction(Icons::icon(Icons::Id::Forward), tr("&Forward"), this);
     m_actForward->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Right));
     connect(m_actForward, &QAction::triggered, this, &MainWindow::goForward);
 
-    m_actUp = new QAction(st->standardIcon(QStyle::SP_ArrowUp), tr("&Up"), this);
+    m_actUp = new QAction(Icons::icon(Icons::Id::Up), tr("&Up"), this);
     m_actUp->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Up));
     connect(m_actUp, &QAction::triggered, this, &MainWindow::goUp);
 
-    m_actRefresh = new QAction(st->standardIcon(QStyle::SP_BrowserReload), tr("&Refresh"), this);
+    m_actRefresh = new QAction(Icons::icon(Icons::Id::Refresh), tr("&Refresh"), this);
     m_actRefresh->setShortcuts({QKeySequence(Qt::Key_F5), QKeySequence(Qt::CTRL | Qt::Key_R)});
     connect(m_actRefresh, &QAction::triggered, this, [this]() {
         if (m_current.isEmpty())
@@ -238,57 +199,57 @@ void MainWindow::createActions()
         syncTree();
     });
 
-    m_actComputer = new QAction(st->standardIcon(QStyle::SP_ComputerIcon), tr("&This PC"), this);
+    m_actComputer = new QAction(Icons::icon(Icons::Id::ThisPC), tr("&This PC"), this);
     connect(m_actComputer, &QAction::triggered, this, [this]() { navigateTo(QString()); });
 
     m_actAddress = new QAction(tr("&Address bar"), this);
     m_actAddress->setShortcuts({QKeySequence(Qt::ALT | Qt::Key_D), QKeySequence(Qt::CTRL | Qt::Key_L), QKeySequence(Qt::Key_F4)});
     connect(m_actAddress, &QAction::triggered, this, [this]() { m_address->startEditing(); });
 
-    m_actNewWindow = new QAction(tr("New &window"), this);
+    m_actNewWindow = new QAction(Icons::icon(Icons::Id::NewWindow), tr("New &window"), this);
     m_actNewWindow->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));
     connect(m_actNewWindow, &QAction::triggered, this, [this]() { openNewWindow(m_current); });
 
-    m_actNewFolder = new QAction(st->standardIcon(QStyle::SP_FileDialogNewFolder), tr("New &folder"), this);
+    m_actNewFolder = new QAction(Icons::icon(Icons::Id::NewFolder), tr("New &folder"), this);
     m_actNewFolder->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
     connect(m_actNewFolder, &QAction::triggered, this, &MainWindow::createNewFolder);
 
-    m_actOpen = new QAction(tr("&Open"), this);
+    m_actOpen = new QAction(Icons::icon(Icons::Id::Open), tr("&Open"), this);
     connect(m_actOpen, &QAction::triggered, this, &MainWindow::openSelected);
 
-    m_actProperties = new QAction(tr("P&roperties"), this);
+    m_actProperties = new QAction(Icons::icon(Icons::Id::Properties), tr("P&roperties"), this);
     m_actProperties->setShortcuts({QKeySequence(Qt::ALT | Qt::Key_Return), QKeySequence(Qt::ALT | Qt::Key_Enter)});
     connect(m_actProperties, &QAction::triggered, this, &MainWindow::showPropertiesOfSelection);
 
-    m_actDelete = new QAction(st->standardIcon(QStyle::SP_TrashIcon), tr("&Delete (Recycle Bin)"), this);
+    m_actDelete = new QAction(Icons::icon(Icons::Id::Delete), tr("&Delete (Recycle Bin)"), this);
     m_actDelete->setShortcut(QKeySequence::Delete);
     connect(m_actDelete, &QAction::triggered, this, [this]() { deleteSelected(true); });
 
-    m_actDeletePermanent = new QAction(tr("Delete &permanently"), this);
+    m_actDeletePermanent = new QAction(Icons::icon(Icons::Id::DeletePermanently), tr("Delete &permanently"), this);
     m_actDeletePermanent->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_Delete));
     connect(m_actDeletePermanent, &QAction::triggered, this, [this]() { deleteSelected(false); });
 
-    m_actRename = new QAction(tr("Rena&me"), this);
+    m_actRename = new QAction(Icons::icon(Icons::Id::Rename), tr("Rena&me"), this);
     m_actRename->setShortcut(QKeySequence(Qt::Key_F2));
     connect(m_actRename, &QAction::triggered, this, &MainWindow::renameSelected);
 
-    m_actClose = new QAction(tr("&Close"), this);
+    m_actClose = new QAction(Icons::icon(Icons::Id::Close), tr("&Close"), this);
     m_actClose->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W));
     connect(m_actClose, &QAction::triggered, this, &QWidget::close);
 
-    m_actCut = new QAction(tr("Cu&t"), this);
+    m_actCut = new QAction(Icons::icon(Icons::Id::Cut), tr("Cu&t"), this);
     m_actCut->setShortcut(QKeySequence::Cut);
     connect(m_actCut, &QAction::triggered, this, [this]() { copySelected(true); });
 
-    m_actCopy = new QAction(tr("&Copy"), this);
+    m_actCopy = new QAction(Icons::icon(Icons::Id::Copy), tr("&Copy"), this);
     m_actCopy->setShortcut(QKeySequence::Copy);
     connect(m_actCopy, &QAction::triggered, this, [this]() { copySelected(false); });
 
-    m_actPaste = new QAction(tr("&Paste"), this);
+    m_actPaste = new QAction(Icons::icon(Icons::Id::Paste), tr("&Paste"), this);
     m_actPaste->setShortcut(QKeySequence::Paste);
     connect(m_actPaste, &QAction::triggered, this, &MainWindow::paste);
 
-    m_actSelectAll = new QAction(tr("Select &all"), this);
+    m_actSelectAll = new QAction(Icons::icon(Icons::Id::SelectAll), tr("Select &all"), this);
     m_actSelectAll->setShortcut(QKeySequence::SelectAll);
     connect(m_actSelectAll, &QAction::triggered, this, [this]() { activeView()->selectAll(); activeView()->setFocus(); });
 
@@ -301,12 +262,11 @@ void MainWindow::createActions()
 
     m_viewGroup = new QActionGroup(this);
     m_viewGroup->setExclusive(true);
-    m_actViewList = new QAction(listViewIcon(), tr("&List"), m_viewGroup);
+    m_actViewList = new QAction(Icons::icon(Icons::Id::ViewList), tr("&List"), m_viewGroup);
     m_actViewList->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_1));
-    m_actViewDetails = new QAction(st->standardIcon(QStyle::SP_FileDialogDetailedView), tr("&Details"), m_viewGroup);
+    m_actViewDetails = new QAction(Icons::icon(Icons::Id::ViewDetails), tr("&Details"), m_viewGroup);
     m_actViewDetails->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_2));
-    // The "list" standard icon shows a grid of large items, which fits the icons view.
-    m_actViewIcons = new QAction(st->standardIcon(QStyle::SP_FileDialogListView), tr("&Icons"), m_viewGroup);
+    m_actViewIcons = new QAction(Icons::icon(Icons::Id::ViewIcons), tr("&Icons"), m_viewGroup);
     m_actViewIcons->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_3));
     for (QAction *a : {m_actViewList, m_actViewDetails, m_actViewIcons})
         a->setCheckable(true);
@@ -314,16 +274,16 @@ void MainWindow::createActions()
     connect(m_actViewDetails, &QAction::triggered, this, [this]() { setViewMode(DetailsMode); });
     connect(m_actViewIcons, &QAction::triggered, this, [this]() { setViewMode(IconsMode); });
 
-    m_actShowHidden = new QAction(tr("&Hidden items"), this);
+    m_actShowHidden = new QAction(Icons::icon(Icons::Id::HiddenItems), tr("&Hidden items"), this);
     m_actShowHidden->setCheckable(true);
     m_actShowHidden->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_H));
     connect(m_actShowHidden, &QAction::toggled, this, &MainWindow::setShowHidden);
 
-    m_actShowSystem = new QAction(tr("Protected system &files"), this);
+    m_actShowSystem = new QAction(Icons::icon(Icons::Id::SystemFiles), tr("Protected system &files"), this);
     m_actShowSystem->setCheckable(true);
     connect(m_actShowSystem, &QAction::toggled, this, &MainWindow::setShowSystem);
 
-    m_actNavPane = new QAction(tr("&Navigation pane"), this);
+    m_actNavPane = new QAction(Icons::icon(Icons::Id::NavigationPane), tr("&Navigation pane"), this);
     m_actNavPane->setCheckable(true);
     m_actNavPane->setChecked(true);
 
@@ -339,13 +299,13 @@ void MainWindow::createActions()
         m_sortColumnActions << a;
     }
     auto *orderGroup = new QActionGroup(this);
-    m_actSortAsc = new QAction(tr("&Ascending"), orderGroup);
-    m_actSortDesc = new QAction(tr("&Descending"), orderGroup);
+    m_actSortAsc = new QAction(Icons::icon(Icons::Id::SortAscending), tr("&Ascending"), orderGroup);
+    m_actSortDesc = new QAction(Icons::icon(Icons::Id::SortDescending), tr("&Descending"), orderGroup);
     m_actSortAsc->setCheckable(true);
     m_actSortDesc->setCheckable(true);
     connect(m_actSortAsc, &QAction::triggered, this, [this]() { setSort(m_model->sortColumn(), Qt::AscendingOrder); });
     connect(m_actSortDesc, &QAction::triggered, this, [this]() { setSort(m_model->sortColumn(), Qt::DescendingOrder); });
-    m_actFoldersFirst = new QAction(tr("&Folders first"), this);
+    m_actFoldersFirst = new QAction(Icons::icon(Icons::Id::FoldersFirst), tr("&Folders first"), this);
     m_actFoldersFirst->setCheckable(true);
     m_actFoldersFirst->setChecked(true);
     connect(m_actFoldersFirst, &QAction::toggled, this, [this](bool on) { m_model->setFoldersFirst(on); });
@@ -502,7 +462,7 @@ void MainWindow::createMenus()
         });
     }
     m_viewMenu->addSeparator();
-    m_sortMenu = m_viewMenu->addMenu(tr("&Sort by"));
+    m_sortMenu = m_viewMenu->addMenu(Icons::icon(Icons::Id::SortBy), tr("&Sort by"));
     for (QAction *a : std::as_const(m_sortColumnActions))
         m_sortMenu->addAction(a);
     m_sortMenu->addSeparator();
@@ -510,7 +470,7 @@ void MainWindow::createMenus()
     m_sortMenu->addAction(m_actSortDesc);
     m_sortMenu->addSeparator();
     m_sortMenu->addAction(m_actFoldersFirst);
-    m_groupMenu = m_viewMenu->addMenu(tr("&Group by"));
+    m_groupMenu = m_viewMenu->addMenu(Icons::icon(Icons::Id::GroupBy), tr("&Group by"));
     for (QAction *a : std::as_const(m_groupActions)) {
         m_groupMenu->addAction(a);
         if (a == m_groupActions.first())
@@ -523,7 +483,7 @@ void MainWindow::createMenus()
     m_viewMenu->addAction(m_actNavPane);
     m_viewMenu->addAction(m_actRefresh);
     m_viewMenu->addSeparator();
-    createLanguageMenu(m_viewMenu->addMenu(tr("Lang&uage")));
+    createLanguageMenu(m_viewMenu->addMenu(Icons::icon(Icons::Id::Language), tr("Lang&uage")));
 
     QMenu *go = menuBar()->addMenu(tr("&Go"));
     go->addAction(m_actBack);
@@ -536,10 +496,11 @@ void MainWindow::createMenus()
     go->addAction(m_actReloadFavorites);
 
     QMenu *help = menuBar()->addMenu(tr("&Help"));
-    help->addAction(tr("&Keyboard shortcuts"), this, &MainWindow::showShortcutHelp);
+    help->addAction(Icons::icon(Icons::Id::KeyboardShortcuts), tr("&Keyboard shortcuts"), this, &MainWindow::showShortcutHelp);
     help->addSeparator();
-    help->addAction(tr("&About Grapple"), this, &MainWindow::showAbout);
-    help->addAction(tr("About &Qt"), qApp, &QApplication::aboutQt);
+    help->addAction(Icons::icon(Icons::Id::About), tr("&About Grapple"), this, &MainWindow::showAbout);
+    help->addAction(Icons::icon(Icons::Id::AboutQt), tr("About &Qt"), qApp, &QApplication::aboutQt);
+    help->addAction(Icons::icon(Icons::Id::Licenses), tr("Third-party &licenses"), this, &MainWindow::showThirdPartyLicenses);
 }
 
 void MainWindow::createStatusBar()
@@ -1502,7 +1463,7 @@ QList<ShellIntegration::MenuEntry> MainWindow::backgroundMenuEntries() const
     ME groupMenu = ME::submenu(tr("&Group by"), group);
     groupMenu.enabled = (m_viewMode == DetailsMode);
 
-    // Native menus show the shortcut after a tab, in the Qt-translated key names.
+    // Native menus show the shortcut after a tab, in the key names translated by Qt.
     const auto withShortcut = [](const QAction *a) {
         return a->text() + QLatin1Char('\t') + a->shortcut().toString(QKeySequence::NativeText);
     };
@@ -1677,13 +1638,37 @@ void MainWindow::showAbout()
                                       "github.com/tomtitan/grapple</a></p>"
                                       "<p>%4</p>"
                                       "<p>Copyright &copy; 2026 Thomas Pinske.<br>%5</p>"
-                                      "<p>%6</p>")
+                                      "<p>%6<br>%7</p>")
                            .arg(QStringLiteral(GRAPPLE_VERSION),
                                 tr("A lean file manager in the style of Windows Explorer."),
                                 tr("Project page and bug reports:"),
-                                tr("Built with Qt %1.").arg(QString::fromLatin1(qVersion())),
+                                tr("Built with Qt<sup>®</sup> %1.").arg(QString::fromLatin1(qVersion())),
                                 tr("Released under the MIT License."),
-                                tr("Qt is used under the GNU LGPL v3 (see “Help › About Qt”).")));
+                                tr("Qt is used under the GNU LGPL v3 (see “Help › About Qt”)."),
+                                tr("Icons: Fluent UI System Icons, © Microsoft Corporation, "
+                                   "MIT License (see “Help › Third-party licenses”).")));
+}
+
+void MainWindow::showThirdPartyLicenses()
+{
+    // The notices are embedded from THIRD_PARTY_NOTICES.md, so they ship with every copy of the EXE.
+    QFile file(QStringLiteral(":/licenses/THIRD_PARTY_NOTICES.md"));
+    QString text;
+    if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+        text = QString::fromUtf8(file.readAll());
+
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("Third-party licenses"));
+    auto *layout = new QVBoxLayout(&dlg);
+    auto *browser = new QTextBrowser(&dlg);
+    browser->setOpenExternalLinks(true);
+    browser->setMarkdown(text);
+    layout->addWidget(browser);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    layout->addWidget(buttons);
+    dlg.resize(QSize(640, 560).boundedTo(screen()->availableSize() * 0.9));
+    dlg.exec();
 }
 
 // ---------------------------------------------------------------------------

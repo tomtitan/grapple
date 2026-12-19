@@ -12,7 +12,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets LinguistTools)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Svg LinguistTools)
 
 set(SOURCES
     src/main.cpp
@@ -33,6 +33,8 @@ set(SOURCES
     src/addressbar.h
     src/fileviews.cpp
     src/fileviews.h
+    src/icons.cpp
+    src/icons.h
     src/localization.cpp
     src/localization.h
     src/shellintegration.cpp
@@ -54,11 +56,11 @@ if(WIN32)
     set_target_properties(Grapple PROPERTIES WIN32_EXECUTABLE ON)
 endif()
 
-target_link_libraries(Grapple PRIVATE Qt6::Widgets)
+target_link_libraries(Grapple PRIVATE Qt6::Widgets Qt6::Svg)
 
 # Translations. English is the source language; grapple_en.ts only holds plural forms.
-# Every catalog is embedded as ":/i18n/grapple_<lang>.qm" together with Qt's own translations
-# of that language (MERGE_QT_TRANSLATIONS), so nothing has to be deployed separately.
+# Every catalog is embedded as ":/i18n/grapple_<lang>.qm" together with the translations of Qt
+# in the same language (MERGE_QT_TRANSLATIONS), so nothing has to be deployed separately.
 # A new language only needs a new .ts file here; the language menu finds it automatically.
 # Update the .ts files after changing texts:  cmake --build build/Release --target update_translations
 qt_add_translations(Grapple
@@ -70,9 +72,9 @@ qt_add_translations(Grapple
     MERGE_QT_TRANSLATIONS)
 
 # Non-compiled project files: listed as sources so Qt Creator shows them in the project tree
-target_sources(Grapple PRIVATE README.md)
-set_source_files_properties(README.md PROPERTIES HEADER_FILE_ONLY ON)
-set_property(TARGET Grapple PROPERTY QT_EXCLUDE_SOURCES_FROM_TRANSLATION README.md)
+target_sources(Grapple PRIVATE README.md THIRD_PARTY_NOTICES.md)
+set_source_files_properties(README.md THIRD_PARTY_NOTICES.md PROPERTIES HEADER_FILE_ONLY ON)
+set_property(TARGET Grapple PROPERTY QT_EXCLUDE_SOURCES_FROM_TRANSLATION README.md THIRD_PARTY_NOTICES.md)
 
 install(TARGETS Grapple RUNTIME DESTINATION .)
-install(FILES LICENSE DESTINATION .)
+install(FILES LICENSE THIRD_PARTY_NOTICES.md DESTINATION .)

@@ -95,7 +95,6 @@ private:
     void ensureLoaded(Node *node);
     void collectLoaded(Node *node, const QString &path, std::vector<Node *> &out);
     std::unique_ptr<Node> makeFolderNode(Node *parent, const QString &path, const QString &name) const;
-    static QIcon starIcon();
 
     QPointer<QWidget> m_owner;
     std::unique_ptr<Node> m_root;

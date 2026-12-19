@@ -124,6 +124,7 @@ private:
 
     void showShortcutHelp();
     void showAbout();
+    void showThirdPartyLicenses();
 
     // Language
     void createLanguageMenu(QMenu *menu);

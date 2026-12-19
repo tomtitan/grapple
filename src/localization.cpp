@@ -152,7 +152,7 @@ void apply()
     g_translators.clear();
 
     // Embedded catalog first, an external one on top: the external catalog wins for every text
-    // it contains, texts missing there (e.g. Qt's own) still come from the embedded catalog.
+    // it contains, texts missing there (e.g. those of Qt) still come from the embedded catalog.
     // The English catalog only holds plural forms ("1 item" / "2 items"), so it is loaded too.
     installCatalog(embeddedDir(), code);
     installCatalog(externalDir(), code);

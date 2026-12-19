@@ -4,14 +4,11 @@
 #include "navigationmodel.h"
 #include "directoryreader.h"
 #include "foldermodel.h"
+#include "icons.h"
 #include "pathutil.h"
 
 #include <QFileInfo>
 #include <QMimeData>
-#include <QPainter>
-#include <QPainterPath>
-#include <QPixmap>
-#include <QtMath>
 
 #include <algorithm>
 
@@ -36,37 +33,6 @@ NavigationModel::NavigationModel(QObject *parent)
 }
 
 NavigationModel::~NavigationModel() = default;
-
-QIcon NavigationModel::starIcon()
-{
-    QIcon icon;
-    for (int size : {16, 20, 24, 32, 48}) {
-        QPixmap pm(size, size);
-        pm.fill(Qt::transparent);
-        QPainter p(&pm);
-        p.setRenderHint(QPainter::Antialiasing);
-        QPainterPath path;
-        const QPointF c(size / 2.0, size / 2.0 + size * 0.04);
-        const double rOuter = size * 0.47;
-        const double rInner = rOuter * 0.45;
-        for (int i = 0; i < 10; ++i) {
-            const double r = (i % 2 == 0) ? rOuter : rInner;
-            const double a = qDegreesToRadians(-90.0 + i * 36.0);
-            const QPointF pt(c.x() + r * qCos(a), c.y() + r * qSin(a));
-            if (i == 0)
-                path.moveTo(pt);
-            else
-                path.lineTo(pt);
-        }
-        path.closeSubpath();
-        p.setPen(QPen(QColor(0x2a, 0x6f, 0xd6), qMax(1.0, size / 16.0)));
-        p.setBrush(QColor(0x4a, 0x90, 0xe8));
-        p.drawPath(path);
-        p.end();
-        icon.addPixmap(pm);
-    }
-    return icon;
-}
 
 std::unique_ptr<NavigationModel::Node> NavigationModel::makeFolderNode(Node *parent, const QString &path,
                                                                        const QString &name) const
@@ -131,7 +97,7 @@ void NavigationModel::buildRoots()
     auto fav = std::make_unique<Node>();
     fav->kind = FavoritesSection;
     fav->label = tr("Quick access");
-    fav->icon = starIcon();
+    fav->icon = Icons::icon(Icons::Id::QuickAccess);
     fav->parent = m_root.get();
     m_favorites = fav.get();
     m_root->children.push_back(std::move(fav));
@@ -139,7 +105,7 @@ void NavigationModel::buildRoots()
     auto pc = std::make_unique<Node>();
     pc->kind = ComputerSection;
     pc->label = tr("This PC");
-    pc->icon = m_iconProvider.icon(QFileIconProvider::Computer);
+    pc->icon = Icons::icon(Icons::Id::ThisPC);
     pc->parent = m_root.get();
     m_computer = pc.get();
     m_root->children.push_back(std::move(pc));

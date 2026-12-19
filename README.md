@@ -3,7 +3,7 @@
 <p align="center"><img src="resources/grapple.png" alt="Grapple logo" width="96"></p>
 
 Grapple is a lightweight file manager for Windows, built as a replacement for Windows Explorer.
-It is written in C++17 with Qt 6 Widgets and integrates directly with the Windows Shell
+It is written in C++17 with Qt<sup>®</sup> 6 Widgets and integrates directly with the Windows Shell
 (context menus, Recycle Bin, Quick Access, clipboard, file properties).
 
 > **AI-assisted development:** This project was created with the help of AI (Anthropic Claude).
@@ -45,7 +45,7 @@ It is written in C++17 with Qt 6 Widgets and integrates directly with the Window
 - Automatic refresh when the folder content changes.
 
 ### Languages
-- User interface in **English**, **German** and **French**, including Qt's standard texts (dialog buttons, key names).
+- User interface in **English**, **German** and **French**, including the standard texts of Qt (dialog buttons, key names).
 - On start Grapple uses the Windows display language; if it is not available, English.
 - *View → Language* switches the language immediately (the window is rebuilt in the same folder) or returns to *Automatic*. An explicitly chosen language is kept for the next start.
 - Additional languages can be added without rebuilding (see [External translations](#external-translations)).
@@ -84,7 +84,7 @@ All shortcuts are also listed in the app under *Help → Keyboard shortcuts*.
 | Component | Version |
 |---|---|
 | OS | Windows 10 or 11 (64-bit) |
-| Qt | 6.x with the Widgets module (developed with Qt 6.12.0) |
+| Qt | 6.x with the Widgets and Svg modules (developed with Qt 6.12.0) |
 | Compiler | C++17 compiler for Windows; developed with **llvm-mingw** (Clang) |
 | CMake | 3.21 or newer |
 | Generator | Ninja (recommended) |
@@ -111,10 +111,10 @@ The script configures, builds and deploys the application. It expects this tool 
 | CMake | `C:\workspaces\tools\qt\Tools\CMake_64` |
 | Ninja | `C:\workspaces\tools\qt\Tools\Ninja` |
 
-Adjust `QT_ROOT`, `QT_KIT` and `COMPILER_DIR` at the top of `build.cmd` if your Qt installation lives elsewhere.
+Adjust `TOOLS_ROOT`, `KIT_DIR` and `COMPILER_DIR` at the top of `build.cmd` if your Qt installation lives elsewhere.
 
 Output: `build\Release\Grapple.exe` (or `build\Debug\Grapple.exe`) together with the Qt DLLs (via `windeployqt`) and the llvm-mingw runtime (`libc++.dll`, `libunwind.dll`, `libwinpthread-1.dll`).
-The translations (Grapple's and Qt's) are compiled into `Grapple.exe`; no `translations` folder is needed.
+The translations (of Grapple and of Qt) are compiled into `Grapple.exe`; no `translations` folder is needed.
 
 ### Option 2: Qt Creator
 
@@ -125,7 +125,7 @@ The translations (Grapple's and Qt's) are compiled into `Grapple.exe`; no `trans
 ### Option 3: Manual CMake
 
 ```
-cmake -S . -B build\Release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=<path-to-qt-kit>
+cmake -S . -B build\Release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=<kit-path>
 cmake --build build\Release --parallel
 windeployqt --no-translations --no-system-d3d-compiler --no-opengl-sw build\Release\Grapple.exe
 ```
@@ -142,7 +142,7 @@ English is the source language. The translations live in `translations/` as Qt L
 | `grapple_fr.ts` | French |
 | `grapple_en.ts` | English plural forms only ("1 item" / "2 items") |
 
-The build compiles them with `lrelease`, merges Qt's own translations of the same language (`MERGE_QT_TRANSLATIONS`)
+The build compiles them with `lrelease`, merges the translations of Qt in the same language (`MERGE_QT_TRANSLATIONS`)
 and embeds the result as resource `:/i18n/grapple_<lang>.qm`.
 
 - After changing or adding texts in the code (`tr()`), update the `.ts` files and translate the new entries,
@@ -168,19 +168,19 @@ translations\
 - **New language:** a `grapple_<lang>.qm` file appears in *View → Language* after restarting Grapple.
   Language codes as in Qt: `es`, `it`, `pt_BR`, …
 - **Existing language:** the external file takes precedence for every text it contains; all other texts
-  (including Qt's) still come from the embedded catalog. A partial translation is therefore sufficient.
+  (including those of Qt) still come from the embedded catalog. A partial translation is therefore sufficient.
 - **Detection:** in *Automatic* mode external languages count like embedded ones.
 
 To create a catalog, copy `translations/grapple_de.ts` (or run `lupdate` on the sources), set the `language`
 attribute in the `<TS>` tag, translate it with Qt Linguist and compile it with `lrelease`. For a new language,
-merge Qt's translation of the same language so that dialog buttons and key names are translated as well
-(Qt ships `qtbase_<lang>.qm` in `<qt-kit>\translations`):
+merge the translation of Qt in the same language so that dialog buttons and key names are translated as well
+(Qt ships `qtbase_<lang>.qm` in `<kit-path>\translations`, where `<kit-path>` is the Qt kit folder):
 
 ```
-lrelease grapple_es.ts <qt-kit>\translations\qtbase_es.qm -qm grapple_es.qm
+lrelease grapple_es.ts <kit-path>\translations\qtbase_es.qm -qm grapple_es.qm
 ```
 
-Without the `qtbase` file, Qt's own texts stay English. To ship a language permanently, add the `.ts` file to
+Without the `qtbase` file, the texts of Qt itself stay English. To ship a language permanently, add the `.ts` file to
 `qt_add_translations()` instead (see above).
 
 ---
@@ -207,7 +207,9 @@ grapple/
 ├── CONTRIBUTING.md         How to report bugs and request features
 ├── LICENSE                 MIT License
 ├── README.md               This file
+├── THIRD_PARTY_NOTICES.md  Licenses of third-party components (Fluent UI System Icons, Qt)
 ├── resources/              Icon, application manifest, Windows resource file, Qt resources
+│   └── icons/fluent/       Fluent UI System Icons (Microsoft, MIT License), unchanged SVG files
 ├── src/                    Source code
 └── translations/           Qt Linguist translations (German, French, English plural forms)
 ```
@@ -225,6 +227,7 @@ grapple/
 | `addressbar.*` | Breadcrumb address bar |
 | `fileviews.*` | Details / List / Icons views, rename editor |
 | `localization.*` | User interface language: embedded and external translations, system language detection, setting, translators |
+| `icons.*` | Toolbar and navigation icons (Fluent UI System Icons) rendered from SVG; monochrome icons follow the light/dark theme |
 | `fileentry.h` | Data structure for a single file entry |
 | `pathutil.h` | Path helper functions |
 
@@ -271,4 +274,13 @@ Grapple is released under the [MIT License](LICENSE).
 
 Grapple uses [Qt 6](https://www.qt.io/), which is available under the LGPL v3. Qt is linked dynamically,
 so the Qt libraries can be replaced by the user. When distributing binaries, include the Qt license texts
-and state where the Qt source code can be obtained.
+and state where the Qt source code can be obtained. Qt and the Qt logo are trademarks of The Qt Company Ltd.
+
+The toolbar and navigation icons are taken from the
+[Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons),
+Copyright (c) 2020 Microsoft Corporation, released under the MIT License. The unchanged SVG files and the
+license text are in [`resources/icons/fluent/`](resources/icons/fluent/).
+
+All third-party notices are collected in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The file is
+embedded in `Grapple.exe` and shown under *Help → Third-party licenses*, so every copy of the program
+carries the required copyright and license notices.

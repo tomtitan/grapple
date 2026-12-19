@@ -4,7 +4,7 @@
 <context>
     <name>MainWindow</name>
     <message numerus="yes">
-        <location filename="../src/mainwindow.cpp" line="1092"/>
+        <location filename="../src/mainwindow.cpp" line="1053"/>
         <source>%n item(s)</source>
         <translation>
             <numerusform>%n item</numerusform>
@@ -12,7 +12,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../src/mainwindow.cpp" line="1106"/>
+        <location filename="../src/mainwindow.cpp" line="1067"/>
         <source>%n item(s) selected</source>
         <translation>
             <numerusform>%n item selected</numerusform>
@@ -23,7 +23,7 @@
 <context>
     <name>ShellIntegration</name>
     <message numerus="yes">
-        <location filename="../src/shellintegration.cpp" line="706"/>
+        <location filename="../src/shellintegration.cpp" line="707"/>
         <source>Are you sure you want to permanently delete these %n items?</source>
         <translation>
             <numerusform>Are you sure you want to permanently delete this item?</numerusform>

@@ -7,14 +7,14 @@ rem  Aufruf:  build.cmd [Debug|Release]      (Standard: Release)
 rem ---------------------------------------------------------------------------
 setlocal
 
-set "QT_ROOT=C:\workspaces\tools\qt"
-set "QT_KIT=%QT_ROOT%\6.12.0\llvm-mingw_64"
+set "TOOLS_ROOT=C:\workspaces\tools\qt"
+set "KIT_DIR=%TOOLS_ROOT%\6.12.0\llvm-mingw_64"
 
 rem Neuesten passenden Compiler verwenden
-set "COMPILER_DIR=%QT_ROOT%\Tools\llvm-mingw2217_64"
-if not exist "%COMPILER_DIR%\bin" set "COMPILER_DIR=%QT_ROOT%\Tools\llvm-mingw1706_64"
+set "COMPILER_DIR=%TOOLS_ROOT%\Tools\llvm-mingw2217_64"
+if not exist "%COMPILER_DIR%\bin" set "COMPILER_DIR=%TOOLS_ROOT%\Tools\llvm-mingw1706_64"
 
-set "PATH=%COMPILER_DIR%\bin;%QT_ROOT%\Tools\CMake_64\bin;%QT_ROOT%\Tools\Ninja;%QT_KIT%\bin;%PATH%"
+set "PATH=%COMPILER_DIR%\bin;%TOOLS_ROOT%\Tools\CMake_64\bin;%TOOLS_ROOT%\Tools\Ninja;%KIT_DIR%\bin;%PATH%"
 
 set "BUILD_TYPE=%~1"
 if "%BUILD_TYPE%"=="" set "BUILD_TYPE=Release"
@@ -22,14 +22,14 @@ set "BUILD_DIR=%~dp0build\%BUILD_TYPE%"
 
 cmake -S "%~dp0." -B "%BUILD_DIR%" -G Ninja ^
       -DCMAKE_BUILD_TYPE=%BUILD_TYPE% ^
-      -DCMAKE_PREFIX_PATH="%QT_KIT%" ^
+      -DCMAKE_PREFIX_PATH="%KIT_DIR%" ^
       -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
 if errorlevel 1 goto :error
 
 cmake --build "%BUILD_DIR%" --parallel
 if errorlevel 1 goto :error
 
-rem Qt-Laufzeitbibliotheken neben die EXE kopieren
+rem Laufzeitbibliotheken von Qt neben die EXE kopieren
 rem (Uebersetzungen von Grapple und Qt sind als Ressource in der EXE, daher --no-translations)
 windeployqt --no-translations --no-system-d3d-compiler --no-opengl-sw "%BUILD_DIR%\Grapple.exe"
 if errorlevel 1 goto :error
