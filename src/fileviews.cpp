@@ -4,9 +4,9 @@
 #include "fileviews.h"
 #include "foldermodel.h"
 
+#include <QApplication>
 #include <QContextMenuEvent>
 #include <QDropEvent>
-#include <QGuiApplication>
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QItemSelection>
@@ -14,7 +14,6 @@
 #include <QLineEdit>
 #include <QPainter>
 #include <QResizeEvent>
-#include <QStyleHints>
 #include <QTimer>
 #include <QToolTip>
 
@@ -64,42 +63,31 @@ bool isOpenKey(QKeyEvent *event)
 
 void RenameDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
-    // The Windows 11 style paints selected items in icon mode with the same faint fill as
-    // hovered items and without any marker. Add a neutral gray frame and a slightly
-    // stronger gray fill, like the selection in the details view.
-    const auto *lv = qobject_cast<const QListView *>(option.widget);
-    if (!lv || lv->viewMode() != QListView::IconMode || !(option.state & QStyle::State_Selected)) {
-        QStyledItemDelegate::paint(painter, option, index);
-        return;
-    }
-
-    // Light gray on the dark theme, dark gray on the light theme; weaker if the window is inactive.
-    const bool dark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
-    const bool active = option.state & QStyle::State_Active;
-    const QColor base = dark ? QColor(0xFF, 0xFF, 0xFF) : QColor(0x00, 0x00, 0x00);
-    QColor frame = base;
-    frame.setAlpha(dark ? (active ? 0x80 : 0x50) : (active ? 0x60 : 0x38));
-    QColor fill = base;
-    fill.setAlpha(dark ? 0x18 : 0x0C);
-
-    const QRectF r = QRectF(option.rect).adjusted(2.5, 2.5, -2.5, -2.5);
-    constexpr qreal radius = 4.0; // same as the item highlight of the Windows 11 style
-
-    painter->save();
-    painter->setRenderHint(QPainter::Antialiasing);
-    painter->setPen(Qt::NoPen);
-    painter->setBrush(fill);
-    painter->drawRoundedRect(r, radius, radius);
-    painter->restore();
-
     QStyledItemDelegate::paint(painter, option, index);
 
-    painter->save();
-    painter->setRenderHint(QPainter::Antialiasing);
-    painter->setPen(QPen(frame, 1.0));
-    painter->setBrush(Qt::NoBrush);
-    painter->drawRoundedRect(r, radius, radius);
-    painter->restore();
+    // The Windows 11 style paints selected items of a QListView with the same faint fill as
+    // hovered items and without any frame. Let the style draw its focus frame, as
+    // QTreeView::drawRow() does for the current row in the details view. The style picks
+    // colors and shape matching the current theme.
+    // Icon mode: frame around every selected item (like Explorer).
+    // List mode: frame only around the current item while the view has focus (like the details view).
+    const auto *lv = qobject_cast<const QListView *>(option.widget);
+    if (!lv)
+        return;
+    const QStyle::StateFlag frameState =
+        lv->viewMode() == QListView::IconMode ? QStyle::State_Selected : QStyle::State_HasFocus;
+    if (!(option.state & frameState))
+        return;
+
+    QStyleOptionFocusRect fr;
+    fr.QStyleOption::operator=(option);
+    // Normally only set after keyboard navigation; force it so the frame also shows after mouse clicks.
+    fr.state |= QStyle::State_KeyboardFocusChange;
+    const QPalette::ColorGroup cg = (option.state & QStyle::State_Enabled) ? QPalette::Normal : QPalette::Disabled;
+    fr.backgroundColor = option.palette.color(cg, (option.state & QStyle::State_Selected) ? QPalette::Highlight
+                                                                                           : QPalette::Window);
+    QStyle *style = option.widget ? option.widget->style() : QApplication::style();
+    style->drawPrimitive(QStyle::PE_FrameFocusRect, &fr, painter, option.widget);
 }
 
 void RenameDelegate::setEditorData(QWidget *editor, const QModelIndex &index) const
