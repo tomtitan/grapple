@@ -659,8 +659,10 @@ bool FolderModel::setData(const QModelIndex &index, const QVariant &value, int r
     const QString newName = value.toString().trimmed();
     if (newName.isEmpty() || newName == e->name)
         return false;
-    static const QRegularExpression invalid(QStringLiteral("[\\\\/:*?\"<>|]"));
-    if (newName.contains(invalid)) {
+    // Separators would move the item elsewhere (path traversal); control characters are
+    // invalid in Windows file names.
+    static const QRegularExpression invalid(QStringLiteral("[\\\\/:*?\"<>|\\x00-\\x1f]"));
+    if (newName == QLatin1String(".") || newName == QLatin1String("..") || newName.contains(invalid)) {
         Q_EMIT errorOccurred(tr("A file name can't contain any of the following characters:\n\\ / : * ? \" < > |"));
         return false;
     }

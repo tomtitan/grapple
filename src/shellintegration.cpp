@@ -652,6 +652,15 @@ bool handleNativeMenuMessage(void *message, qintptr *result)
 
 bool openFile(QWidget *owner, const QString &path, QString *error)
 {
+    // Only existing files given by an absolute path: ShellExecuteEx would otherwise search the
+    // working directory and PATH, or hand URLs and protocols ("ms-settings:", "http:") to
+    // their handlers. No parameters are ever passed, so nothing can be appended to a command.
+    const QFileInfo fi(path);
+    if (path.isEmpty() || fi.isRelative() || !fi.isFile()) {
+        if (error)
+            *error = QCoreApplication::translate("ShellIntegration", "The file does not exist.");
+        return false;
+    }
 #ifdef Q_OS_WIN
     const std::wstring file = toW(path);
     const std::wstring dir = toW(PathUtil::parentOf(path));

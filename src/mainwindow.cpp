@@ -600,7 +600,10 @@ void MainWindow::loadSettings(const QString &startPath)
         candidates << s.value(QStringLiteral("location/last")).toString();
     candidates << QDir::homePath();
     for (const QString &c : std::as_const(candidates)) {
-        const QString p = isComputerName(c) ? QString() : PathUtil::normalize(c);
+        QString p = isComputerName(c) ? QString() : PathUtil::normalize(c);
+        // A relative folder on the command line ("Grapple.exe .") refers to the working directory.
+        if (!p.isEmpty() && QDir::isRelativePath(p))
+            p = PathUtil::normalize(QDir::current().absoluteFilePath(p));
         if (p.isEmpty() || QFileInfo(p).isDir()) {
             if (navigateTo(p, History::None))
                 break;
@@ -641,6 +644,13 @@ void MainWindow::closeEvent(QCloseEvent *event)
 bool MainWindow::navigateTo(const QString &rawPath, History history, bool fromTree, const QString &selectAfter)
 {
     const QString path = PathUtil::normalize(rawPath);
+    if (!path.isEmpty() && QDir::isRelativePath(path)) {
+        // Internal paths are always absolute (see pathutil.h); never depend on the working directory.
+        QMessageBox::warning(this, QStringLiteral("Grapple"),
+                             tr("\"%1\" is not available.\n\nThe folder does not exist or the drive "
+                                "is not ready.").arg(PathUtil::toNative(path)));
+        return false;
+    }
     if (!path.isEmpty() && !QFileInfo(path).isDir()) {
         // Remembered network drive that is not connected (yet): connect like Explorer does.
         const QString root = path.left(3); // "Z:/"
@@ -722,11 +732,19 @@ void MainWindow::navigateFromAddressBar(const QString &text)
     }
     t = expandEnvironment(t);
     QString p = PathUtil::normalize(t);
-    if (QDir::isRelativePath(p) && !m_current.isEmpty())
-        p = PathUtil::normalize(PathUtil::join(m_current, p));
+    if (QDir::isRelativePath(p)) {
+        // Relative input is resolved against the current folder only. In "This PC" there is
+        // none; resolving against the process working directory would open or run files
+        // from an unexpected place.
+        p = m_current.isEmpty() ? QString() : PathUtil::normalize(PathUtil::join(m_current, p));
+    }
 
     const QFileInfo fi(p);
-    if (fi.isDir()) {
+    if (p.isEmpty()) {
+        QMessageBox::warning(this, QStringLiteral("Grapple"),
+                             tr("\"%1\" was not found. Check the spelling and try again.").arg(text.trimmed()));
+        m_address->setPath(m_current);
+    } else if (fi.isDir()) {
         navigateTo(p);
     } else if (fi.isFile()) {
         openEntry(p, false);
