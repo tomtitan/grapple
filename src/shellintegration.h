@@ -69,6 +69,14 @@ ContextMenuResult showBackgroundMenu(QWidget *owner, const QString &folder, cons
 // "Öffnen mit", "Neu") are populated while a context menu is shown.
 bool handleNativeMenuMessage(void *message, qintptr *result);
 
+// Drives coming and going (USB, network drives, VPN): watchDriveChanges() asks the shell to
+// notify the window (returns an id for unwatchDriveChanges(), 0 on failure);
+// isDriveChangeMessage() tells, from the window's nativeEvent(), whether a message says that
+// the set of drives has changed.
+quint32 watchDriveChanges(quintptr window);
+void unwatchDriveChanges(quint32 id);
+bool isDriveChangeMessage(void *message);
+
 // Opens a file with its associated application. Returns false and sets 'error' on failure.
 // 'parentWindow' is the native handle of the owner window. Blocking (the shell reads from the
 // file); may be called from a worker thread.

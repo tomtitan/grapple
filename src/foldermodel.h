@@ -135,7 +135,7 @@ public:
     Qt::DropActions supportedDragActions() const override;
 
 Q_SIGNALS:
-    void renamed(const QString &oldPath, const QString &newPath);
+    void renamed(const QString &oldPath, const QString &newPath); // after the item has been renamed on disk
     void errorOccurred(const QString &message);
     void structureChanged(); // after reset or re-sorting
     void stateChanged();
@@ -162,6 +162,7 @@ private:
     void startLoading(bool isReload);
     void setState(State state);
     void emitDecorationChanged();
+    void setEntryName(const QString &path, const QString &newPath, const QString &newName);
     static QString lookupKey(const QString &path);
 
     QPointer<QWidget> m_owner;

@@ -131,6 +131,16 @@ MainWindow::MainWindow(const QString &startPath, QWidget *parent)
     connect(m_watcher, &FolderWatcher::changed, this, [this]() { m_reloadTimer->start(); });
     connect(m_reloadTimer, &QTimer::timeout, this, &MainWindow::reloadCurrent);
 
+    // Drives come and go (USB, network drives, VPN): update the tree and the current view.
+    m_driveTimer = new QTimer(this);
+    m_driveTimer->setSingleShot(true);
+    m_driveTimer->setInterval(500);
+    connect(m_driveTimer, &QTimer::timeout, this, [this]() {
+        m_navModel->refreshDrives();
+        reloadCurrent(); // "This PC" shows the drives; a folder on a removed drive is left
+    });
+    m_driveWatch = ShellIntegration::watchDriveChanges(quintptr(winId()));
+
     m_revealTimer = new QTimer(this);
     m_revealTimer->setSingleShot(true);
     m_revealTimer->setInterval(120);
@@ -189,10 +199,13 @@ MainWindow::MainWindow(const QString &startPath, QWidget *parent)
 
     loadSettings(startPath);
     loadFavorites();
+    // Like in Explorer the keyboard starts in the folder content, not in the navigation pane.
+    activeView()->setFocus();
 }
 
 MainWindow::~MainWindow()
 {
+    ShellIntegration::unwatchDriveChanges(m_driveWatch);
     qApp->removeEventFilter(this);
 }
 
@@ -217,7 +230,7 @@ void MainWindow::createActions()
     m_actRefresh->setShortcuts({QKeySequence(Qt::Key_F5), QKeySequence(Qt::CTRL | Qt::Key_R)});
     connect(m_actRefresh, &QAction::triggered, this, [this]() {
         if (m_current.isEmpty())
-            m_navModel->reloadDrives();
+            m_navModel->refreshDrives();
         reloadCurrent();
         syncTree();
     });
@@ -1849,8 +1862,13 @@ void MainWindow::showHeaderMenu(const QPoint &pos)
 bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr *result)
 {
 #ifdef Q_OS_WIN
-    if (eventType == "windows_generic_MSG" && ShellIntegration::handleNativeMenuMessage(message, result))
-        return true;
+    if (eventType == "windows_generic_MSG") {
+        if (ShellIntegration::handleNativeMenuMessage(message, result))
+            return true;
+        // A drive was added or removed: several messages may arrive for one change.
+        if (ShellIntegration::isDriveChangeMessage(message))
+            m_driveTimer->start();
+    }
 #endif
     return QMainWindow::nativeEvent(eventType, message, result);
 }

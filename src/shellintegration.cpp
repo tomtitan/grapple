@@ -33,6 +33,7 @@
 #include <shobjidl.h>
 #include <shellapi.h>
 #include <shlwapi.h>
+#include <dbt.h>
 #include <string>
 #include <vector>
 #endif
@@ -953,6 +954,56 @@ QIcon disconnectedDriveIcon()
     if (icon.isNull())
         icon = QFileIconProvider().icon(QFileIconProvider::Network);
     return icon;
+}
+
+#ifdef Q_OS_WIN
+namespace {
+// Message the shell sends to a window registered with watchDriveChanges().
+const UINT kDriveChangeMessage = WM_APP + 0x4750;
+} // namespace
+#endif
+
+quint32 watchDriveChanges(quintptr window)
+{
+#ifdef Q_OS_WIN
+    // Mapping or disconnecting a network drive is only reported by the shell; no pidl with
+    // fRecursive means "everywhere".
+    SHChangeNotifyEntry entry = {nullptr, TRUE};
+    return SHChangeNotifyRegister(reinterpret_cast<HWND>(window), SHCNRF_ShellLevel | SHCNRF_NewDelivery,
+                                  SHCNE_DRIVEADD | SHCNE_DRIVEREMOVED | SHCNE_MEDIAINSERTED | SHCNE_MEDIAREMOVED,
+                                  kDriveChangeMessage, 1, &entry);
+#else
+    Q_UNUSED(window);
+    return 0;
+#endif
+}
+
+void unwatchDriveChanges(quint32 id)
+{
+#ifdef Q_OS_WIN
+    if (id)
+        SHChangeNotifyDeregister(id);
+#else
+    Q_UNUSED(id);
+#endif
+}
+
+bool isDriveChangeMessage(void *message)
+{
+#ifdef Q_OS_WIN
+    const MSG *msg = static_cast<const MSG *>(message);
+    if (msg->message == kDriveChangeMessage)
+        return true;
+    // Windows broadcasts the arrival and removal of volumes (USB, optical media, subst) to
+    // all top-level windows.
+    if (msg->message == WM_DEVICECHANGE
+        && (msg->wParam == DBT_DEVICEARRIVAL || msg->wParam == DBT_DEVICEREMOVECOMPLETE) && msg->lParam) {
+        return reinterpret_cast<const DEV_BROADCAST_HDR *>(msg->lParam)->dbch_devicetype == DBT_DEVTYP_VOLUME;
+    }
+#else
+    Q_UNUSED(message);
+#endif
+    return false;
 }
 
 } // namespace ShellIntegration

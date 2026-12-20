@@ -190,16 +190,87 @@ void NavigationModel::refreshAll()
     endResetModel();
 }
 
-void NavigationModel::reloadDrives()
+// Worker thread: the drives with their names and icons.
+QList<NavigationModel::ItemInfo> NavigationModel::readDrives()
 {
-    if (m_computer->state == LoadState::Loading)
+    QList<ItemInfo> drives;
+    const FileEntryList entries = DirectoryReader::drives();
+    for (const FileEntry &e : entries) {
+        ItemInfo info;
+        info.path = e.path;
+        info.label = e.displayName;
+        info.offline = e.isOffline;
+        // Do not probe a disconnected network drive: it may block until a timeout.
+        if (!e.isOffline)
+            info.icon = IconLoader::loadImages(e.path, {16});
+        drives << info;
+    }
+    return drives;
+}
+
+void NavigationModel::setDriveInfo(Node *node, const ItemInfo &info)
+{
+    node->kind = Drive;
+    node->path = info.path;
+    node->label = info.label;
+    node->offline = info.offline;
+    node->icon = info.offline ? ShellIntegration::disconnectedDriveIcon() : IconLoader::toIcon(info.icon);
+    if (node->icon.isNull())
+        node->icon = m_driveIcon;
+}
+
+void NavigationModel::refreshDrives()
+{
+    if (m_computer->state != LoadState::Loaded) {
+        startLoading(m_computer); // no-op if the drives are being read already
         return;
-    ++m_epoch;
-    beginResetModel();
-    m_computer->children.clear();
-    m_computer->state = LoadState::NotLoaded;
-    endResetModel();
-    startLoading(m_computer); // no-op if a view has already requested the drives after the reset
+    }
+    Async::run(this, []() { return readDrives(); }, [this](const QList<ItemInfo> &drives) { updateDrives(drives); });
+}
+
+// Brings the drive nodes in line with 'drives' without touching the nodes that stay, so
+// that expanded folders and the selection survive a drive being plugged in or removed.
+void NavigationModel::updateDrives(const QList<ItemInfo> &drives)
+{
+    if (m_computer->state != LoadState::Loaded)
+        return;
+    const QModelIndex parentIdx = computerIndex();
+    auto &children = m_computer->children;
+    for (int i = int(children.size()) - 1; i >= 0; --i) {
+        const QString &path = children[size_t(i)]->path;
+        const bool keep = std::any_of(drives.cbegin(), drives.cend(),
+                                      [&](const ItemInfo &d) { return PathUtil::equals(d.path, path); });
+        if (keep)
+            continue;
+        beginRemoveRows(parentIdx, i, i);
+        children.erase(children.begin() + i);
+        endRemoveRows();
+    }
+    QStringList reconnected;
+    for (int i = 0; i < drives.size(); ++i) {
+        const ItemInfo &d = drives.at(i);
+        const auto it = std::find_if(children.begin(), children.end(),
+                                     [&](const std::unique_ptr<Node> &c) { return PathUtil::equals(c->path, d.path); });
+        if (it == children.end()) {
+            const int pos = qMin(i, int(children.size()));
+            auto n = std::make_unique<Node>();
+            n->parent = m_computer;
+            setDriveInfo(n.get(), d);
+            beginInsertRows(parentIdx, pos, pos);
+            children.insert(children.begin() + pos, std::move(n));
+            endInsertRows();
+            continue;
+        }
+        Node *node = it->get();
+        if (node->offline && !d.offline && node->state == LoadState::Loaded)
+            reconnected << node->path; // its folders can be read now
+        setDriveInfo(node, d);
+        const QModelIndex idx = indexOf(node);
+        Q_EMIT dataChanged(idx, idx);
+    }
+    for (const QString &path : std::as_const(reconnected))
+        refreshFolder(path);
+    Q_EMIT loaded(QString());
 }
 
 // Marks 'node' as loading, shows the placeholder below it and starts reading its children.
@@ -221,21 +292,7 @@ void NavigationModel::startLoading(Node *node)
     endInsertRows();
 
     if (node->kind == ComputerSection) {
-        Async::run(this, []() {
-            QList<ItemInfo> drives;
-            const FileEntryList entries = DirectoryReader::drives();
-            for (const FileEntry &e : entries) {
-                ItemInfo info;
-                info.path = e.path;
-                info.label = e.displayName;
-                info.offline = e.isOffline;
-                // Do not probe a disconnected network drive: it may block until a timeout.
-                if (!e.isOffline)
-                    info.icon = IconLoader::loadImages(e.path, {16});
-                drives << info;
-            }
-            return drives;
-        }, [this](const QList<ItemInfo> &drives) { applyDrives(drives); });
+        Async::run(this, []() { return readDrives(); }, [this](const QList<ItemInfo> &drives) { applyDrives(drives); });
         return;
     }
 
@@ -277,13 +334,8 @@ void NavigationModel::applyDrives(const QList<ItemInfo> &drives)
     std::vector<std::unique_ptr<Node>> nodes;
     for (const ItemInfo &d : drives) {
         auto n = std::make_unique<Node>();
-        n->kind = Drive;
-        n->path = d.path;
-        n->label = d.label;
-        n->icon = d.offline ? ShellIntegration::disconnectedDriveIcon() : IconLoader::toIcon(d.icon);
-        if (n->icon.isNull())
-            n->icon = m_driveIcon;
         n->parent = m_computer;
+        setDriveInfo(n.get(), d);
         nodes.push_back(std::move(n));
     }
     finishLoading(m_computer, std::move(nodes));
@@ -317,10 +369,7 @@ void NavigationModel::refreshDrive(const QString &rootPath)
         for (const auto &d : m_computer->children) {
             if (d->kind != Drive || !PathUtil::equals(d->path, info.path))
                 continue;
-            d->label = info.label;
-            d->icon = IconLoader::toIcon(info.icon);
-            if (d->icon.isNull())
-                d->icon = m_driveIcon;
+            setDriveInfo(d.get(), info);
             const QModelIndex idx = indexOf(d.get());
             Q_EMIT dataChanged(idx, idx);
             break;

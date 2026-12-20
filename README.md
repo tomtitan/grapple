@@ -26,7 +26,7 @@ It is written in C++17 with Qt<sup>®</sup> 6 Widgets and integrates directly wi
 - List view: the column width adapts to the longest name (up to 75 % of the view width). Truncated names are shown in full as a tooltip.
 - File extensions are always shown.
 - Thumbnails load asynchronously in a thread pool and are cached.
-- **Responsive on slow drives:** folders, drives, the navigation tree, Quick Access and file icons are read in worker threads, so the window stays usable while a network drive, a VPN connection or a cloud folder answers slowly. Meanwhile the view shows "Loading…" with a spinning circle; an empty folder says "This folder is empty.", and a folder that cannot be read shows the reason instead of a message box.
+- **Responsive on slow drives:** folders, drives, the navigation tree, Quick Access and file icons are read in worker threads, so the window stays usable while a network drive, a VPN connection or a cloud folder answers slowly. Meanwhile the view shows "Loading…" with a spinning circle; an empty folder says "This folder is empty.", and a folder that cannot be read shows the reason instead of a message box. Drives that are plugged in, mapped or removed appear and disappear on their own.
 
 ### Sorting, grouping, filtering
 - Sort by any column, ascending or descending (column header or menu).

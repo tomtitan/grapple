@@ -175,6 +175,8 @@ private:
 
     FolderWatcher *m_watcher = nullptr;
     QTimer *m_reloadTimer = nullptr;
+    QTimer *m_driveTimer = nullptr;  // debounces drive change notifications
+    quint32 m_driveWatch = 0;        // ShellIntegration::watchDriveChanges()
     QTimer *m_treeNavTimer = nullptr;
     QTimer *m_revealTimer = nullptr; // see navigateTo()
 

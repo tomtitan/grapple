@@ -43,8 +43,9 @@ public:
     // Forgets all loaded sub folders (e.g. after the filters changed). The drives are kept.
     void refreshAll();
 
-    // Reads the drives again (e.g. F5 in "This PC").
-    void reloadDrives();
+    // Reads the drives again (F5 in "This PC", a drive was plugged in or removed) and adds,
+    // removes and updates the drive nodes. Expanded folders stay as they are.
+    void refreshDrives();
 
     // Re-reads the sub folders of every loaded node that shows 'path'.
     void refreshFolder(const QString &path);
@@ -99,6 +100,7 @@ private:
         Node *parent = nullptr;
         std::vector<std::unique_ptr<Node>> children;
         LoadState state = LoadState::NotLoaded; // Loading: the only child is a placeholder
+        bool offline = false; // drives only: disconnected network drive
 
         int row() const;
     };
@@ -117,7 +119,10 @@ private:
     void buildRoots();
     void startLoading(Node *node);
     void finishLoading(Node *node, std::vector<std::unique_ptr<Node>> children);
+    static QList<ItemInfo> readDrives();
+    void setDriveInfo(Node *node, const ItemInfo &info);
     void applyDrives(const QList<ItemInfo> &drives);
+    void updateDrives(const QList<ItemInfo> &drives);
     void applySubfolders(const QString &path, const QStringList &names);
     void applyRefresh(const QString &path, const QStringList &names);
     void resolveFavorite(const QString &path);

@@ -377,8 +377,12 @@ bool FolderModel::lessThan(const FileEntry &a, const FileEntry &b) const
     default:
         break;
     }
-    if (c == 0)
-        c = m_collator.compare(a.displayName, b.displayName);
+    if (c == 0) {
+        // Drives are ordered by their letter, like in Explorer and in the navigation tree
+        // (their display names start with the volume label).
+        c = (a.isDrive && b.isDrive) ? m_collator.compare(a.path, b.path)
+                                     : m_collator.compare(a.displayName, b.displayName);
+    }
     return m_sortOrder == Qt::AscendingOrder ? c < 0 : c > 0;
 }
 
@@ -774,38 +778,57 @@ bool FolderModel::setData(const QModelIndex &index, const QVariant &value, int r
         Q_EMIT errorOccurred(tr("A file name can't contain any of the following characters:\n\\ / : * ? \" < > |"));
         return false;
     }
+    const QString oldName = e->name;
     const QString oldPath = e->path;
     const QString newPath = PathUtil::join(m_directory, newName);
-    if (!PathUtil::equals(oldPath, newPath) && QFileInfo::exists(newPath)) {
-        Q_EMIT errorOccurred(tr("There is already an item named \"%1\" in this folder.").arg(newName));
-        return false;
-    }
-    if (!QDir().rename(oldPath, newPath)) {
-        Q_EMIT errorOccurred(tr("\"%1\" could not be renamed.\nThe item may be in use, or you may not have "
-                                "permission.").arg(e->name));
-        return false;
-    }
 
-    // Update the entry in place; the folder watcher triggers a full reload afterwards.
-    const auto it = m_lookup.constFind(lookupKey(oldPath));
-    if (it != m_lookup.constEnd()) {
-        const auto pos = *it;
-        const int allIndex = pos.first < 0 ? m_visible.at(pos.second) : m_groups.at(pos.first).rows.at(pos.second);
-        FileEntry &mutableEntry = m_all[allIndex];
-        mutableEntry.name = newName;
-        mutableEntry.displayName = newName;
-        mutableEntry.path = newPath;
-        if (!mutableEntry.isDir) {
-            const int dot = newName.lastIndexOf(QLatin1Char('.'));
-            mutableEntry.suffix = (dot > 0 && dot < newName.size() - 1) ? newName.mid(dot + 1).toLower() : QString();
-            mutableEntry.typeName = DirectoryReader::typeName(newName, false);
+    // Renaming on a slow network drive may take long: show the new name at once and do the
+    // work in a worker thread. If it fails, the old name comes back and the reason is reported.
+    // The folder watcher triggers a full reload afterwards.
+    setEntryName(oldPath, newPath, newName);
+    enum RenameResult { Renamed, Exists, Failed };
+    Async::run(this, [oldPath, newPath]() {
+        if (!PathUtil::equals(oldPath, newPath) && QFileInfo::exists(newPath))
+            return Exists;
+        return QDir().rename(oldPath, newPath) ? Renamed : Failed;
+    }, [this, oldPath, newPath, oldName, newName](RenameResult result) {
+        if (result == Renamed) {
+            Q_EMIT renamed(oldPath, newPath);
+            return;
         }
-        m_lookup.remove(lookupKey(oldPath));
-        m_lookup.insert(lookupKey(newPath), pos);
-    }
-    Q_EMIT dataChanged(index.siblingAtColumn(0), index.siblingAtColumn(ColumnCount - 1));
-    Q_EMIT renamed(oldPath, newPath);
+        setEntryName(newPath, oldPath, oldName);
+        if (result == Exists) {
+            Q_EMIT errorOccurred(tr("There is already an item named \"%1\" in this folder.").arg(newName));
+        } else {
+            Q_EMIT errorOccurred(tr("\"%1\" could not be renamed.\nThe item may be in use, or you may not have "
+                                    "permission.").arg(oldName));
+        }
+    });
     return true;
+}
+
+// Gives the entry 'path' another name in place (no re-sorting). Does nothing if the entry
+// is not part of the model (any more).
+void FolderModel::setEntryName(const QString &path, const QString &newPath, const QString &newName)
+{
+    const auto it = m_lookup.constFind(lookupKey(path));
+    if (it == m_lookup.constEnd())
+        return;
+    const auto pos = *it;
+    const int allIndex = pos.first < 0 ? m_visible.at(pos.second) : m_groups.at(pos.first).rows.at(pos.second);
+    FileEntry &entry = m_all[allIndex];
+    entry.name = newName;
+    entry.displayName = newName;
+    entry.path = newPath;
+    if (!entry.isDir) {
+        const int dot = newName.lastIndexOf(QLatin1Char('.'));
+        entry.suffix = (dot > 0 && dot < newName.size() - 1) ? newName.mid(dot + 1).toLower() : QString();
+        entry.typeName = DirectoryReader::typeName(newName, false);
+    }
+    m_lookup.remove(lookupKey(path));
+    m_lookup.insert(lookupKey(newPath), pos);
+    const QModelIndex index = indexForPath(newPath);
+    Q_EMIT dataChanged(index, index.siblingAtColumn(ColumnCount - 1));
 }
 
 QStringList FolderModel::mimeTypes() const
