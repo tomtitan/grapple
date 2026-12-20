@@ -2,21 +2,22 @@
 // SPDX-License-Identifier: MIT
 
 #include "thumbnailprovider.h"
+#include "async.h"
 
 #include <QImageReader>
-#include <QRunnable>
 
 ThumbnailProvider::ThumbnailProvider(QObject *parent)
     : QObject(parent)
+    , m_generation(std::make_shared<std::atomic<int>>(0))
 {
     m_cache.setMaxCost(256 * 1024 * 1024); // cost = bytes of the pixmaps
-    m_pool.setMaxThreadCount(qMax(2, QThread::idealThreadCount() / 2));
 }
 
 ThumbnailProvider::~ThumbnailProvider()
 {
-    m_pool.clear();
-    m_pool.waitForDone();
+    // Never wait for the workers: one of them may be reading an image from a slow network
+    // drive. Requests not started yet skip their work; running ones find the provider gone.
+    ++*m_generation;
 }
 
 bool ThumbnailProvider::isImageSuffix(const QString &suffix)
@@ -58,10 +59,12 @@ QPixmap ThumbnailProvider::thumbnail(const QString &path, const QDateTime &modif
         return QPixmap();
 
     m_pending.insert(key);
-    const int generation = m_generation.load();
-    QRunnable *job = QRunnable::create([this, key, path, bucket, generation]() {
-        if (generation != m_generation.load())
-            return;
+    const int generation = m_generation->load();
+    const std::shared_ptr<std::atomic<int>> current = m_generation;
+    Async::run(this, [path, bucket, generation, current]() {
+        QImage image;
+        if (current->load() != generation)
+            return image;
         QImageReader reader(path);
         reader.setAutoTransform(true);
         QSize sz = reader.size();
@@ -69,29 +72,26 @@ QPixmap ThumbnailProvider::thumbnail(const QString &path, const QDateTime &modif
             sz.scale(bucket, bucket, Qt::KeepAspectRatio);
             reader.setScaledSize(sz.expandedTo(QSize(1, 1)));
         }
-        QImage image = reader.read();
+        image = reader.read();
         if (!image.isNull() && (image.width() > bucket || image.height() > bucket))
             image = image.scaled(bucket, bucket, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        QMetaObject::invokeMethod(this, [this, key, path, image, generation]() {
-            onLoaded(key, path, image, generation);
-        }, Qt::QueuedConnection);
-    });
-    m_pool.start(job);
+        return image;
+    }, [this, key, path, generation](const QImage &image) { onLoaded(key, path, image, generation); },
+               Async::Queue::Thumbnails);
     return QPixmap();
 }
 
 void ThumbnailProvider::cancelPending()
 {
-    ++m_generation;
-    m_pool.clear();
+    ++*m_generation;
     m_pending.clear();
 }
 
 void ThumbnailProvider::onLoaded(const QString &key, const QString &path, const QImage &image, int generation)
 {
+    if (generation != m_generation->load())
+        return; // cancelled; requested again when the item is painted
     m_pending.remove(key);
-    if (generation != m_generation.load())
-        return;
     if (image.isNull()) {
         m_failed.insert(key);
         return;

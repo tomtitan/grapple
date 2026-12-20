@@ -81,17 +81,8 @@ void NavigationModel::setFavorites(const QStringList &paths)
     if (paths == m_favoritePaths)
         return;
     const QModelIndex favIdx = favoritesIndex();
-    if (!m_favorites->children.empty()) {
-        beginRemoveRows(favIdx, 0, int(m_favorites->children.size()) - 1);
-        m_favorites->children.clear();
-        endRemoveRows();
-    }
-    m_favoritePaths = paths;
-    if (paths.isEmpty())
-        return;
-
-    beginInsertRows(favIdx, 0, paths.size() - 1);
-    for (const QString &p : paths) {
+    auto &children = m_favorites->children;
+    const auto makeNode = [this](const QString &p) {
         auto n = std::make_unique<Node>();
         n->kind = Favorite;
         n->path = p;
@@ -99,9 +90,44 @@ void NavigationModel::setFavorites(const QStringList &paths)
         n->icon = m_favoriteIcons.value(p, m_folderIcon);
         n->parent = m_favorites;
         n->state = LoadState::Loaded;
-        m_favorites->children.push_back(std::move(n));
+        return n;
+    };
+
+    // The list is updated step by step while Quick Access is being read: change only the
+    // rows that differ, so that the others (and the selection) stay where they are.
+    for (int i = int(children.size()) - 1; i >= 0; --i) {
+        if (paths.contains(children[size_t(i)]->path))
+            continue;
+        beginRemoveRows(favIdx, i, i);
+        children.erase(children.begin() + i);
+        endRemoveRows();
     }
-    endInsertRows();
+    bool sameOrder = true;
+    for (int i = 0; i < paths.size() && sameOrder; ++i) {
+        if (i < int(children.size()) && children[size_t(i)]->path == paths.at(i))
+            continue;
+        const bool existsLater = std::any_of(children.cbegin(), children.cend(),
+                                             [&](const std::unique_ptr<Node> &c) { return c->path == paths.at(i); });
+        if (existsLater) {
+            sameOrder = false; // reordered: rebuild below
+            break;
+        }
+        beginInsertRows(favIdx, i, i);
+        children.insert(children.begin() + i, makeNode(paths.at(i)));
+        endInsertRows();
+    }
+    if (!sameOrder) {
+        if (!children.empty()) {
+            beginRemoveRows(favIdx, 0, int(children.size()) - 1);
+            children.clear();
+            endRemoveRows();
+        }
+        beginInsertRows(favIdx, 0, paths.size() - 1);
+        for (const QString &p : paths)
+            children.push_back(makeNode(p));
+        endInsertRows();
+    }
+    m_favoritePaths = paths;
 
     for (const QString &p : paths)
         resolveFavorite(p);
@@ -111,6 +137,10 @@ void NavigationModel::setFavorites(const QStringList &paths)
 // has to reach the folder for them: slow for network and cloud folders.
 void NavigationModel::resolveFavorite(const QString &path)
 {
+    // Once per favorite; again only if the folder could not be reached the last time.
+    if (m_favoritesResolved.contains(path))
+        return;
+    m_favoritesResolved.insert(path);
     Async::run(this, [path]() {
         ItemInfo info;
         info.path = path;
@@ -121,7 +151,9 @@ void NavigationModel::resolveFavorite(const QString &path)
         return info;
     }, [this](const ItemInfo &info) {
         const QIcon icon = IconLoader::toIcon(info.icon);
-        if (!icon.isNull())
+        if (icon.isNull())
+            m_favoritesResolved.remove(info.path);
+        else
             m_favoriteIcons.insert(info.path, icon);
         for (const auto &n : m_favorites->children) {
             if (n->path != info.path)

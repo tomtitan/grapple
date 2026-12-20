@@ -31,7 +31,8 @@ public:
     // Height to keep while the favorites are still being loaded (< 0 = none).
     void setRestoredFavoritesHeight(int height);
 
-    // Called once the favorites have been read: from now on the height follows the entries.
+    // Called once all favorites are known: from now on the height follows the entries, and an
+    // empty list says so instead of "Loading…".
     void setFavoritesLoaded();
 
     // The view of this pane that has the keyboard focus, or nullptr.

@@ -67,8 +67,14 @@ public:
     bool applyPendingReload();
     void discardPendingReload();
 
+    // Undoes the last setDirectory() without reading anything: shows the folder (and content)
+    // that was shown before, e.g. after a mistyped path. False if that content is not
+    // available (the folder before had not been read completely).
+    bool restorePrevious();
+
     State state() const { return m_state; }
     bool loadNotFound() const { return m_loadNotFound; } // Failed: folder or drive missing
+    bool loadIsFile() const { return m_loadIsFile; }     // Failed: the path is a file, not a folder
     QString loadError() const { return m_loadError; }    // Failed: system message, if any
 
     QString directory() const { return m_directory; }
@@ -164,6 +170,10 @@ private:
     QString m_directory;
     State m_state = State::Idle;
     bool m_loadNotFound = false;
+    bool m_loadIsFile = false;
+    bool m_hasStash = false;      // content shown before the last setDirectory(), see restorePrevious()
+    QString m_stashDirectory;
+    FileEntryList m_stash;
     QString m_loadError;
     quint64 m_request = 0;        // id of the newest read request; older results are dropped
     bool m_hasPendingReload = false;

@@ -234,7 +234,7 @@ grapple/
 | `directoryreader.*` | Folder enumeration incl. Windows attributes (`FindFirstFileExW`), type names, drives |
 | `shellintegration.*` | Windows Shell: context menus (`IContextMenu2/3`, "Unpin from Quick Access" for pinned folders in every view), Recycle Bin / copy (`SHFileOperationW`), open, properties, Quick Access, clipboard |
 | `windowsintegration.*` | Windows integration (menu *Tools*): AppUserModelID, Start menu entry, taskbar pin (`TaskbarManager`, unpin via the internal pin list) |
-| `thumbnailprovider.*` | Asynchronous image thumbnails (thread pool) with cache |
+| `thumbnailprovider.*` | Asynchronous image thumbnails (worker threads) with cache |
 | `async.*` | Runs blocking work (file system, network drives, Windows Shell) in worker threads and returns the result to the GUI thread |
 | `iconloader.*` | Shell icons of files, folders and drives, fetched in worker threads and cached |
 | `folderwatcher.*` | Watches the current folder for changes (`QFileSystemWatcher` in its own thread) |

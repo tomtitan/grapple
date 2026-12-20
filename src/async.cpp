@@ -5,6 +5,7 @@
 
 #include <QCoreApplication>
 #include <QRunnable>
+#include <QThread>
 #include <QThreadPool>
 
 #ifdef Q_OS_WIN
@@ -32,7 +33,21 @@ QThreadPool *pool(Queue queue)
         p->setExpiryTimeout(30000);
         return p;
     }();
-    return queue == Queue::Icons ? icons : io;
+    static QThreadPool *const thumbnails = [] {
+        auto *p = new QThreadPool;
+        p->setMaxThreadCount(qMax(2, QThread::idealThreadCount() / 2));
+        p->setExpiryTimeout(30000);
+        return p;
+    }();
+    switch (queue) {
+    case Queue::Icons:
+        return icons;
+    case Queue::Thumbnails:
+        return thumbnails;
+    case Queue::Io:
+        break;
+    }
+    return io;
 }
 
 } // namespace

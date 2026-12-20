@@ -15,8 +15,9 @@
 namespace Async {
 
 enum class Queue {
-    Io,   // folder listings, drives, path checks (many threads: blocked ones only wait)
-    Icons // shell icons (few threads, so they never starve the listings)
+    Io,        // folder listings, drives, path checks (many threads: blocked ones only wait)
+    Icons,     // shell icons (few threads, so they never starve the listings)
+    Thumbnails // image previews (decoding needs the CPU: limited by the number of cores)
 };
 
 // Runs 'job' in a worker thread. COM is initialized there (apartment threaded).

@@ -46,7 +46,6 @@ NavigationPane::NavigationPane(NavigationModel *model, QWidget *parent)
     m_favView->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     layout->addWidget(m_favView);
     m_favOverlay = new StatusOverlay(m_favView);
-    m_favOverlay->showLoading(tr("Loading…"));
 
     m_treeView = createView();
     m_treeView->setIndentation(14);
@@ -97,6 +96,14 @@ void NavigationPane::updateFavoritesHeight()
 {
     const int frame = 2 * m_favView->frameWidth();
     const int rows = m_model->rowCount(m_model->favoritesIndex());
+    // Hint only while the list is empty: entries may show up before all of them are known.
+    if (rows > 0)
+        m_favOverlay->clear();
+    else if (m_favoritesLoaded)
+        m_favOverlay->showMessage(tr("No pinned folders"));
+    else
+        m_favOverlay->showLoading(tr("Loading…"));
+
     int rowHeight = rows > 0 ? m_favView->sizeHintForRow(0) : 0;
     if (rowHeight > 0)
         m_rowHeight = rowHeight;
@@ -133,10 +140,6 @@ void NavigationPane::setRestoredFavoritesHeight(int height)
 void NavigationPane::setFavoritesLoaded()
 {
     m_favoritesLoaded = true;
-    if (m_model->rowCount(m_model->favoritesIndex()) > 0)
-        m_favOverlay->clear();
-    else
-        m_favOverlay->showMessage(tr("No pinned folders"));
     updateFavoritesHeight();
 }
 

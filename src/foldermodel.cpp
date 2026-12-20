@@ -141,11 +141,16 @@ void FolderModel::setDirectory(const QString &path)
     m_icons->cancelPending();
     discardPendingReload();
     beginResetModel();
+    // Keep what is shown now until the new folder has been read, see restorePrevious().
+    m_hasStash = m_state == State::Ready;
+    m_stashDirectory = m_directory;
+    m_stash = std::move(m_all);
     m_directory = path;
     m_all.clear();
     rebuild();
     endResetModel();
     m_loadNotFound = false;
+    m_loadIsFile = false;
     m_loadError.clear();
     m_state = State::Loading;
     Q_EMIT structureChanged();
@@ -191,9 +196,12 @@ void FolderModel::startLoading(bool isReload)
             return;
         }
         m_loadNotFound = r.notFound;
+        m_loadIsFile = r.isFile;
         m_loadError = r.error;
         m_state = r.ok ? State::Ready : State::Failed;
         if (r.ok) {
+            m_hasStash = false;
+            m_stash.clear();
             beginResetModel();
             m_all = std::move(r.entries);
             rebuild();
@@ -203,6 +211,30 @@ void FolderModel::startLoading(bool isReload)
         Q_EMIT stateChanged();
         Q_EMIT loadFinished(path, r.ok, r.driveRestored);
     });
+}
+
+bool FolderModel::restorePrevious()
+{
+    if (!m_hasStash)
+        return false;
+    ++m_request; // drop the result of a read in progress
+    m_thumbnails->cancelPending();
+    m_icons->cancelPending();
+    discardPendingReload();
+    beginResetModel();
+    m_directory = m_stashDirectory;
+    m_all = std::move(m_stash);
+    m_stash.clear();
+    m_hasStash = false;
+    rebuild();
+    endResetModel();
+    m_loadNotFound = false;
+    m_loadIsFile = false;
+    m_loadError.clear();
+    m_state = State::Ready;
+    Q_EMIT structureChanged();
+    Q_EMIT stateChanged();
+    return true;
 }
 
 bool FolderModel::applyPendingReload()

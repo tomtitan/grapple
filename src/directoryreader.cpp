@@ -283,6 +283,7 @@ Listing load(const QString &path, quintptr parentWindow, bool restoreDrive)
             result.driveRestored = restoreNetworkDrive(root, parentWindow);
         if (!result.driveRestored || !QFileInfo(path).isDir()) {
             result.notFound = true;
+            result.isFile = QFileInfo(path).isFile();
             return result;
         }
     }

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QIcon>
 #include <QList>
 #include <QPoint>
@@ -55,7 +56,7 @@ struct ContextMenuResult
 // Classic Explorer context menu for one or more items (all in the same folder).
 // 'atCursor' uses the current mouse position, otherwise 'globalPos' (logical Qt coordinates).
 // For a single folder pinned to Quick Access "An Schnellzugriff anheften" is replaced by
-// "Vom Schnellzugriff lösen" (see quickAccessPinnedFolders()).
+// "Vom Schnellzugriff lösen" (see isPinnedToQuickAccess()).
 ContextMenuResult showItemMenu(QWidget *owner, const QStringList &paths, const QPoint &globalPos,
                                bool atCursor, bool canRename,
                                const QList<MenuEntry> &extraTop = {});
@@ -85,9 +86,24 @@ bool invokeVerb(QWidget *owner, const QStringList &paths, const char *verb);
 // Shows the Windows properties dialog for the items.
 void showProperties(QWidget *owner, const QStringList &paths);
 
-// Folders pinned to Quick Access in Windows Explorer. Blocking; call from a worker thread.
-// Also remembers their Quick Access items for the pin entry of showItemMenu().
-QStringList quickAccessPinnedFolders();
+// Item of Quick Access in Windows Explorer.
+struct QuickAccessItem
+{
+    QString path;       // internal normalized path
+    QByteArray idList;  // absolute ID list of the item below Quick Access (usable in any thread)
+};
+
+// The folders shown in Quick Access: pinned ones and frequently used ones, in the order of
+// Explorer. Blocking (shell), but does not wait for the folders themselves; worker thread.
+QList<QuickAccessItem> quickAccessFolders();
+
+// Whether the item is pinned (rather than just frequently used). Asks the context menu of the
+// item, which may wait for a folder on a slow network drive: call it from a worker thread,
+// one call per item in parallel. Pinned items are remembered for the pin entry of showItemMenu().
+bool isPinnedToQuickAccess(const QuickAccessItem &item);
+
+// Replaces the items remembered for showItemMenu() once all items have been checked.
+void setQuickAccessPinned(const QList<QuickAccessItem> &pinned);
 
 // Puts the files on the clipboard like Explorer does (Ctrl+C / Ctrl+X).
 void setClipboardFiles(const QStringList &paths, bool cut);

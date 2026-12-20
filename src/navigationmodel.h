@@ -10,6 +10,7 @@
 #include <QIcon>
 #include <QImage>
 #include <QPointer>
+#include <QSet>
 
 #include <memory>
 #include <vector>
@@ -129,6 +130,7 @@ private:
     Node *m_computer = nullptr;
     QStringList m_favoritePaths;
     QHash<QString, QIcon> m_favoriteIcons; // resolved icons by path, kept across reloads
+    QSet<QString> m_favoritesResolved;     // name and icon requested (see resolveFavorite())
     bool m_showHidden = false;
     bool m_showSystem = false;
     quint64 m_epoch = 0; // incremented by refreshAll(); results requested before are dropped

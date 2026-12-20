@@ -25,6 +25,7 @@ struct Listing
     QString error;             // system message if the folder exists but cannot be read
     bool ok = false;
     bool notFound = false;     // the folder does not exist or its drive is not ready
+    bool isFile = false;       // notFound: the path is a file
     bool driveRestored = false; // a disconnected network drive has been reconnected on the way
 };
 

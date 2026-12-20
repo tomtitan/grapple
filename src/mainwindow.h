@@ -77,6 +77,7 @@ private:
     void revealContent();
     void updateTitle();
     void navigateFromAddressBar(const QString &text);
+    void revertTypedNavigation(const QString &path, bool isFile);
     void goBack();
     void goForward();
     void goUp();
@@ -87,7 +88,9 @@ private:
     bool suspendWatcherFor(const QStringList &paths);
     void reloadCurrent();
     void loadFavorites();
-    void applyFavorites(const QStringList &paths);
+    void updateFavorites();
+    void loadDefaultFavorites(quint64 run);
+    void showFavorites(const QStringList &paths, bool complete);
 
     // Views
     QAbstractItemView *activeView() const;
@@ -184,9 +187,17 @@ private:
     bool m_syncingTree = false;
     bool m_hasLocation = false;
     bool m_treeSyncPending = false;  // the tree is still loading nodes on the way to m_current
-    bool m_favoritesLoading = false;
+    quint64 m_favoritesRun = 0;      // see loadFavorites()
+    bool m_favoritesShown = false;
+    QList<ShellIntegration::QuickAccessItem> m_favoriteItems;
+    QList<int> m_favoritePinned;     // per item: -1 = not answered yet, 0 = no, 1 = pinned
     bool m_refreshTreeOnLoad = false;
     QStringList m_fallbacks;         // locations to try if m_current cannot be read
+    bool m_typedPending = false;     // navigation from the address bar, not yet known to be a folder
+    QString m_typedText;             // ... what the user entered
+    QString m_typedPrevious;         // ... and the state to return to if it is none
+    QStringList m_typedBackStack;
+    QStringList m_typedForwardStack;
     QString m_pendingSelect;         // item to select once it shows up in the model
     bool m_pendingEdit = false;      // ... and to rename (new folder)
 

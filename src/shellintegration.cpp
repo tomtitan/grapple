@@ -80,7 +80,7 @@ IContextMenu2 *g_menu2 = nullptr;
 IContextMenu3 *g_menu3 = nullptr;
 
 // Absolute ID lists of the pinned Quick Access items (key: lower case path), filled by
-// quickAccessPinnedFolders() in a worker thread. ID lists are plain memory blocks and
+// isPinnedToQuickAccess() in worker threads. ID lists are plain memory blocks and
 // can be used from any thread. A context menu created through these items offers
 // "Vom Schnellzugriff lösen"; one created through the file system parent folder only
 // "An Schnellzugriff anheften".
@@ -325,7 +325,7 @@ ContextMenuResult runMenu(QWidget *owner, IContextMenu *cm, POINT pt, UINT flags
 }
 
 // Creates the context menu of the Quick Access item for 'path' if the folder is pinned
-// (cache of quickAccessPinnedFolders()). Cheap for folders that are not pinned.
+// (see isPinnedToQuickAccess()). Cheap for folders that are not pinned.
 bool quickAccessContextMenu(QWidget *owner, const QString &path, ComPtr<IContextMenu> &cm)
 {
     QByteArray id;
@@ -818,66 +818,82 @@ void showProperties(QWidget *owner, const QStringList &paths)
 #endif
 }
 
-QStringList quickAccessPinnedFolders()
+QList<QuickAccessItem> quickAccessFolders()
 {
-    QStringList pinned;
+    QList<QuickAccessItem> result;
 #ifdef Q_OS_WIN
-    QStringList all;
-    QHash<QString, QByteArray> ids;
-    const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    {
-        ComPtr<IShellItem> quickAccess;
-        if (SUCCEEDED(SHCreateItemFromParsingName(L"shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}", nullptr,
-                                                  IID_IShellItem, quickAccess.putVoid()))) {
-            ComPtr<IEnumShellItems> items;
-            if (SUCCEEDED(quickAccess->BindToHandler(nullptr, kBHID_EnumItems, IID_IEnumShellItems, items.putVoid()))) {
-                IShellItem *raw = nullptr;
-                while (items->Next(1, &raw, nullptr) == S_OK) {
-                    ComPtr<IShellItem> item(raw);
-                    SFGAOF attrs = 0;
-                    item->GetAttributes(SFGAO_FOLDER | SFGAO_FILESYSTEM, &attrs);
-                    if ((attrs & (SFGAO_FOLDER | SFGAO_FILESYSTEM)) != (SFGAO_FOLDER | SFGAO_FILESYSTEM))
-                        continue;
-                    PWSTR fsPath = nullptr;
-                    if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &fsPath)) || !fsPath)
-                        continue;
-                    const QString path = PathUtil::normalize(QString::fromWCharArray(fsPath));
-                    CoTaskMemFree(fsPath);
-                    if (!QFileInfo(path).isDir())
-                        continue;
-                    all << path;
-
-                    // Pinned items offer the verb "unpinfromhome" ("Von Schnellzugriff lösen"),
-                    // frequently used ones only "pintohome".
-                    ComPtr<IContextMenu> cm;
-                    if (FAILED(item->BindToHandler(nullptr, kBHID_SFUIObject, IID_IContextMenu, cm.putVoid())))
-                        continue;
-                    HMENU menu = CreatePopupMenu();
-                    if (SUCCEEDED(cm->QueryContextMenu(menu, 0, kShellFirst, kShellLast, CMF_NORMAL))
-                        && findVerb(menu, cm.get(), kShellFirst, kShellLast, "unpinfromhome")) {
-                        pinned << path;
-                        PIDLIST_ABSOLUTE pidl = nullptr;
-                        if (SUCCEEDED(SHGetIDListFromObject(item.get(), &pidl)) && pidl) {
-                            ids.insert(quickAccessKey(path),
-                                       QByteArray(reinterpret_cast<const char *>(pidl), int(ILGetSize(pidl))));
-                            CoTaskMemFree(pidl);
-                        }
-                    }
-                    DestroyMenu(menu);
-                }
-            }
-        }
+    ComPtr<IShellItem> quickAccess;
+    if (FAILED(SHCreateItemFromParsingName(L"shell:::{679f85cb-0220-4080-b29b-5540cc05aab6}", nullptr,
+                                           IID_IShellItem, quickAccess.putVoid())))
+        return result;
+    ComPtr<IEnumShellItems> items;
+    if (FAILED(quickAccess->BindToHandler(nullptr, kBHID_EnumItems, IID_IEnumShellItems, items.putVoid())))
+        return result;
+    IShellItem *raw = nullptr;
+    while (items->Next(1, &raw, nullptr) == S_OK) {
+        ComPtr<IShellItem> item(raw);
+        // Folders of the file system only. SFGAO_STREAM excludes archives such as .zip files,
+        // which the shell presents as folders. Unlike asking the file system, this does not
+        // wait for a folder on a network drive that answers slowly or not at all.
+        SFGAOF attrs = 0;
+        item->GetAttributes(SFGAO_FOLDER | SFGAO_FILESYSTEM | SFGAO_STREAM, &attrs);
+        if ((attrs & (SFGAO_FOLDER | SFGAO_FILESYSTEM | SFGAO_STREAM)) != (SFGAO_FOLDER | SFGAO_FILESYSTEM))
+            continue;
+        PWSTR fsPath = nullptr;
+        if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &fsPath)) || !fsPath)
+            continue;
+        QuickAccessItem entry;
+        entry.path = PathUtil::normalize(QString::fromWCharArray(fsPath));
+        CoTaskMemFree(fsPath);
+        PIDLIST_ABSOLUTE pidl = nullptr;
+        if (FAILED(SHGetIDListFromObject(item.get(), &pidl)) || !pidl)
+            continue;
+        entry.idList = QByteArray(reinterpret_cast<const char *>(pidl), int(ILGetSize(pidl)));
+        CoTaskMemFree(pidl);
+        result << entry;
     }
-    if (SUCCEEDED(init))
-        CoUninitialize();
-    {
-        const QMutexLocker lock(&g_quickAccessMutex);
-        g_quickAccessIds = std::move(ids);
-    }
-    if (pinned.isEmpty())
-        pinned = all; // pin state could not be determined -> show everything from Quick Access
 #endif
+    return result;
+}
+
+bool isPinnedToQuickAccess(const QuickAccessItem &item)
+{
+#ifdef Q_OS_WIN
+    // Pinned items offer the verb "unpinfromhome" ("Von Schnellzugriff lösen"),
+    // frequently used ones only "pintohome".
+    ComPtr<IShellItem> shellItem;
+    if (FAILED(SHCreateItemFromIDList(reinterpret_cast<PCIDLIST_ABSOLUTE>(item.idList.constData()),
+                                      IID_IShellItem, shellItem.putVoid())))
+        return false;
+    ComPtr<IContextMenu> cm;
+    if (FAILED(shellItem->BindToHandler(nullptr, kBHID_SFUIObject, IID_IContextMenu, cm.putVoid())))
+        return false;
+    HMENU menu = CreatePopupMenu();
+    const bool pinned = SUCCEEDED(cm->QueryContextMenu(menu, 0, kShellFirst, kShellLast, CMF_NORMAL))
+        && findVerb(menu, cm.get(), kShellFirst, kShellLast, "unpinfromhome");
+    DestroyMenu(menu);
+    if (pinned) {
+        const QMutexLocker lock(&g_quickAccessMutex);
+        g_quickAccessIds.insert(quickAccessKey(item.path), item.idList);
+    }
     return pinned;
+#else
+    Q_UNUSED(item)
+    return false;
+#endif
+}
+
+void setQuickAccessPinned(const QList<QuickAccessItem> &pinned)
+{
+#ifdef Q_OS_WIN
+    QHash<QString, QByteArray> ids;
+    for (const QuickAccessItem &item : pinned)
+        ids.insert(quickAccessKey(item.path), item.idList);
+    const QMutexLocker lock(&g_quickAccessMutex);
+    g_quickAccessIds = std::move(ids);
+#else
+    Q_UNUSED(pinned)
+#endif
 }
 
 void setClipboardFiles(const QStringList &paths, bool cut)

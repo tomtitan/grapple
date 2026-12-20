@@ -703,6 +703,7 @@ void MainWindow::navigateTo(const QString &rawPath, History history, bool fromTr
     m_current = path;
     m_hasLocation = true;
     m_fallbacks = fallbacks;
+    m_typedPending = false;
     m_pendingSelect = selectAfter;
     m_pendingEdit = false;
 
@@ -733,6 +734,11 @@ void MainWindow::onLoadFinished(const QString &path, bool ok, bool driveRestored
     if (driveRestored && path.size() >= 3)
         m_navModel->refreshDrive(path.left(3));
     if (!ok) {
+        if (m_typedPending && m_model->loadNotFound()) {
+            revertTypedNavigation(path, m_model->loadIsFile());
+            return;
+        }
+        m_typedPending = false;
         if (!m_fallbacks.isEmpty()) {
             QStringList rest = m_fallbacks;
             const QString next = rest.takeFirst();
@@ -742,6 +748,7 @@ void MainWindow::onLoadFinished(const QString &path, bool ok, bool driveRestored
         return;
     }
     m_fallbacks.clear();
+    m_typedPending = false;
     m_watcher->watch(m_current);
     if (m_refreshTreeOnLoad) {
         m_refreshTreeOnLoad = false;
@@ -813,27 +820,50 @@ void MainWindow::navigateFromAddressBar(const QString &text)
         m_address->setPath(m_current);
         return;
     }
-    // Folder, file or nothing? Asking the file system may block: do it in a worker thread.
-    enum PathKind { NotFound, IsDir, IsFile };
-    Async::run(this, [p]() {
-        const QFileInfo fi(p);
-        return fi.isDir() ? IsDir : (fi.isFile() ? IsFile : NotFound);
-    }, [this, p, shown](PathKind kind) {
-        switch (kind) {
-        case IsDir:
-            navigateTo(p);
-            break;
-        case IsFile:
-            openEntry(p, false);
-            m_address->setPath(m_current);
-            break;
-        case NotFound:
-            QMessageBox::warning(this, QStringLiteral("Grapple"),
-                                 tr("\"%1\" was not found. Check the spelling and try again.").arg(shown));
-            m_address->setPath(m_current);
-            break;
-        }
-    });
+    // Folder, file or nothing? Finding that out may take long on a network drive. Navigate
+    // right away, so the view shows that Grapple is working (and a disconnected network drive
+    // gets connected); if the path turns out to be no folder, onLoadFinished() undoes the
+    // navigation (revertTypedNavigation()) and opens the file or reports the mistake.
+    const QStringList backStack = m_backStack;
+    const QStringList forwardStack = m_forwardStack;
+    const QString previous = m_current;
+    navigateTo(p);
+    m_typedPending = true;
+    m_typedText = shown;
+    m_typedPrevious = previous;
+    m_typedBackStack = backStack;
+    m_typedForwardStack = forwardStack;
+}
+
+// The path entered in the address bar is no folder: back to where the user was (without
+// reading that folder again), then open the file or say that the path was not found.
+void MainWindow::revertTypedNavigation(const QString &path, bool isFile)
+{
+    const QString shown = m_typedText;
+    m_typedPending = false;
+    m_backStack = m_typedBackStack;
+    m_forwardStack = m_typedForwardStack;
+    m_current = m_typedPrevious;
+    m_fallbacks.clear();
+    m_pendingSelect.clear();
+    if (m_model->restorePrevious()) {
+        m_address->setPath(m_current);
+        updateTitle();
+        m_watcher->watch(m_current);
+        syncTree();
+        updateNavigationActions();
+        updateStatus();
+        m_model->reload(); // in the background: the content may have changed meanwhile
+    } else {
+        navigateTo(m_current, History::None);
+    }
+
+    if (isFile) {
+        openEntry(path, false);
+    } else {
+        QMessageBox::warning(this, QStringLiteral("Grapple"),
+                             tr("\"%1\" was not found. Check the spelling and try again.").arg(shown));
+    }
 }
 
 void MainWindow::goBack()
@@ -990,41 +1020,109 @@ void MainWindow::onReloadFailed()
     navigateTo(first, History::None, false, QString(), parents);
 }
 
+// Quick Access is read in steps, none of them in the GUI thread:
+//  1. At once: the list of the last session (settings), so the pane is usable immediately.
+//  2. The folders Explorer shows in Quick Access (pinned and frequently used ones).
+//  3. Per folder, in parallel: is it pinned? That may wait for a slow network drive, so the
+//     list is updated with every answer instead of waiting for the slowest one.
 void MainWindow::loadFavorites()
 {
-    if (m_favoritesLoading)
-        return;
-    m_favoritesLoading = true;
-    Async::run(this, []() {
-        QStringList list;
-#ifdef Q_OS_WIN
-        const QStringList pinned = ShellIntegration::quickAccessPinnedFolders();
-        for (const QString &p : pinned)
-            list << PathUtil::normalize(p);
-#endif
-        if (list.isEmpty()) {
-            // Fallback when Quick Access cannot be read: Explorer's default pins.
-            const QList<QStandardPaths::StandardLocation> defaults = {
-                QStandardPaths::DesktopLocation, QStandardPaths::DownloadLocation, QStandardPaths::DocumentsLocation,
-                QStandardPaths::PicturesLocation, QStandardPaths::MusicLocation, QStandardPaths::MoviesLocation};
-            for (auto loc : defaults) {
-                const QString p = PathUtil::normalize(QStandardPaths::writableLocation(loc));
-                if (!p.isEmpty() && QFileInfo(p).isDir() && !list.contains(p))
-                    list << p;
-            }
+    const quint64 run = ++m_favoritesRun; // answers of an earlier run are ignored
+    m_favoriteItems.clear();
+    m_favoritePinned.clear();
+
+    if (!m_favoritesShown) {
+        const QStringList cached = QSettings().value(QStringLiteral("quickAccess/pinned")).toStringList();
+        if (!cached.isEmpty())
+            showFavorites(cached, false);
+    }
+
+    Async::run(this, []() { return ShellIntegration::quickAccessFolders(); },
+               [this, run](const QList<ShellIntegration::QuickAccessItem> &items) {
+        if (run != m_favoritesRun)
+            return;
+        if (items.isEmpty()) {
+            loadDefaultFavorites(run);
+            return;
         }
-        return list;
-    }, [this](const QStringList &list) {
-        m_favoritesLoading = false;
-        applyFavorites(list);
+        m_favoriteItems = items;
+        m_favoritePinned.fill(-1, items.size());
+        updateFavorites();
+        for (int i = 0; i < items.size(); ++i) {
+            const ShellIntegration::QuickAccessItem item = items.at(i);
+            Async::run(this, [item]() { return ShellIntegration::isPinnedToQuickAccess(item); },
+                       [this, run, i](bool pinned) {
+                if (run != m_favoritesRun)
+                    return;
+                m_favoritePinned[i] = pinned ? 1 : 0;
+                updateFavorites();
+            });
+        }
     });
 }
 
-void MainWindow::applyFavorites(const QStringList &paths)
+// Shows what is known so far about the Quick Access items of the current run.
+void MainWindow::updateFavorites()
 {
+    const bool complete = !m_favoritePinned.contains(-1);
+    if (complete) {
+        QStringList pinned;
+        QStringList all;
+        QList<ShellIntegration::QuickAccessItem> pinnedItems;
+        for (int i = 0; i < m_favoriteItems.size(); ++i) {
+            all << m_favoriteItems.at(i).path;
+            if (m_favoritePinned.at(i) == 1) {
+                pinned << m_favoriteItems.at(i).path;
+                pinnedItems << m_favoriteItems.at(i);
+            }
+        }
+        ShellIntegration::setQuickAccessPinned(pinnedItems);
+        // Pin state could not be determined -> show everything from Quick Access.
+        const QStringList list = pinned.isEmpty() ? all : pinned;
+        QSettings().setValue(QStringLiteral("quickAccess/pinned"), list);
+        showFavorites(list, true);
+        return;
+    }
+    // Not all answers are there yet: pinned folders, plus the ones still unanswered that
+    // have been shown so far (they most likely still are pinned).
+    const QStringList shown = m_navModel->favorites();
+    QStringList list;
+    for (int i = 0; i < m_favoriteItems.size(); ++i) {
+        const QString &path = m_favoriteItems.at(i).path;
+        const int state = m_favoritePinned.at(i);
+        if (state == 1 || (state == -1 && shown.contains(path)))
+            list << path;
+    }
+    showFavorites(list, false);
+}
+
+// Fallback when Quick Access cannot be read: Explorer's default pins.
+void MainWindow::loadDefaultFavorites(quint64 run)
+{
+    Async::run(this, []() {
+        QStringList list;
+        const QList<QStandardPaths::StandardLocation> defaults = {
+            QStandardPaths::DesktopLocation, QStandardPaths::DownloadLocation, QStandardPaths::DocumentsLocation,
+            QStandardPaths::PicturesLocation, QStandardPaths::MusicLocation, QStandardPaths::MoviesLocation};
+        for (auto loc : defaults) {
+            const QString p = PathUtil::normalize(QStandardPaths::writableLocation(loc));
+            if (!p.isEmpty() && QFileInfo(p).isDir() && !list.contains(p))
+                list << p;
+        }
+        return list;
+    }, [this, run](const QStringList &list) {
+        if (run == m_favoritesRun)
+            showFavorites(list, true);
+    });
+}
+
+void MainWindow::showFavorites(const QStringList &paths, bool complete)
+{
+    m_favoritesShown = true;
     m_syncingTree = true;
     m_navModel->setFavorites(paths);
-    m_navPane->setFavoritesLoaded();
+    if (complete)
+        m_navPane->setFavoritesLoaded();
     m_syncingTree = false;
     syncFavorites();
 }

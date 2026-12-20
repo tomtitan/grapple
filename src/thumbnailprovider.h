@@ -9,11 +9,11 @@
 #include <QObject>
 #include <QPixmap>
 #include <QSet>
-#include <QThreadPool>
 
 #include <atomic>
+#include <memory>
 
-// Loads scaled previews of image files asynchronously and caches them.
+// Loads scaled previews of image files in worker threads (see async.h) and caches them.
 class ThumbnailProvider : public QObject
 {
     Q_OBJECT
@@ -41,6 +41,7 @@ private:
     QCache<QString, QPixmap> m_cache;
     QSet<QString> m_pending;
     QSet<QString> m_failed;
-    std::atomic<int> m_generation{0};
-    QThreadPool m_pool; // declared last: destroyed (and joined) first
+    // Shared with the worker threads: a request skips its work if the generation has changed
+    // (other folder, or the provider is gone).
+    std::shared_ptr<std::atomic<int>> m_generation;
 };

@@ -287,8 +287,11 @@ void AddressBar::rebuildCrumbs()
 {
     // Remove old widgets.
     while (QLayoutItem *item = m_crumbLayout->takeAt(0)) {
-        if (QWidget *w = item->widget())
+        if (QWidget *w = item->widget()) {
+            // Hide at once: the deletion is deferred and does not happen while a dialog is open.
+            w->hide();
             w->deleteLater();
+        }
         delete item;
     }
     m_crumbs.clear();
