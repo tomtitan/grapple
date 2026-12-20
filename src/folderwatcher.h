@@ -6,7 +6,7 @@
 #include <QObject>
 #include <QString>
 
-class QFileSystemWatcher;
+class FolderWatchWorker;
 class QThread;
 
 // Watches one folder for changes. Starting to watch a folder opens it, which may block on a
@@ -32,6 +32,6 @@ Q_SIGNALS:
 
 private:
     QThread *m_thread = nullptr;
-    QFileSystemWatcher *m_watcher = nullptr; // lives in m_thread
+    FolderWatchWorker *m_worker = nullptr; // lives in m_thread, owns the QFileSystemWatcher
     QString m_path;
 };

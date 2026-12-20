@@ -9,28 +9,48 @@
 
 #include <memory>
 
-namespace {
-
-void setWatchedPath(QFileSystemWatcher *watcher, const QString &path)
+// Lives in the watcher thread and owns the QFileSystemWatcher.
+class FolderWatchWorker : public QObject
 {
-    const QStringList dirs = watcher->directories();
-    if (!dirs.isEmpty())
-        watcher->removePaths(dirs);
-    if (!path.isEmpty())
-        watcher->addPath(path);
-}
+    Q_OBJECT
 
-} // namespace
+public:
+    void setPath(const QString &path)
+    {
+        // The QFileSystemWatcher must be created in the thread it lives in: on Windows its
+        // constructor installs a native event filter on the event dispatcher of the creating
+        // thread, and its destructor removes the filter from the dispatcher of the destroying
+        // thread. Created in the GUI thread and destroyed here, it would leave a dangling
+        // filter behind in the GUI thread (crash after a window has been closed).
+        if (!m_watcher) {
+            if (path.isEmpty())
+                return;
+            m_watcher = new QFileSystemWatcher(this);
+            connect(m_watcher, &QFileSystemWatcher::directoryChanged, this, &FolderWatchWorker::changed);
+        }
+        const QStringList dirs = m_watcher->directories();
+        if (!dirs.isEmpty())
+            m_watcher->removePaths(dirs);
+        if (!path.isEmpty())
+            m_watcher->addPath(path);
+    }
+
+Q_SIGNALS:
+    void changed();
+
+private:
+    QFileSystemWatcher *m_watcher = nullptr;
+};
 
 FolderWatcher::FolderWatcher(QObject *parent)
     : QObject(parent)
 {
     // No parent: the thread may outlive this object while it waits for a network drive.
     m_thread = new QThread;
-    m_watcher = new QFileSystemWatcher;
-    m_watcher->moveToThread(m_thread);
-    connect(m_watcher, &QFileSystemWatcher::directoryChanged, this, &FolderWatcher::changed);
-    connect(m_thread, &QThread::finished, m_watcher, &QObject::deleteLater);
+    m_worker = new FolderWatchWorker;
+    m_worker->moveToThread(m_thread);
+    connect(m_worker, &FolderWatchWorker::changed, this, &FolderWatcher::changed);
+    connect(m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
     connect(m_thread, &QThread::finished, m_thread, &QObject::deleteLater);
     m_thread->start();
 }
@@ -43,8 +63,8 @@ FolderWatcher::~FolderWatcher()
 void FolderWatcher::watch(const QString &path)
 {
     m_path = path;
-    QFileSystemWatcher *watcher = m_watcher;
-    QMetaObject::invokeMethod(watcher, [watcher, path]() { setWatchedPath(watcher, path); }, Qt::QueuedConnection);
+    FolderWatchWorker *worker = m_worker;
+    QMetaObject::invokeMethod(worker, [worker, path]() { worker->setPath(path); }, Qt::QueuedConnection);
 }
 
 void FolderWatcher::release()
@@ -52,13 +72,15 @@ void FolderWatcher::release()
     if (m_path.isEmpty())
         return;
     m_path.clear();
-    QFileSystemWatcher *watcher = m_watcher;
+    FolderWatchWorker *worker = m_worker;
     const auto done = std::make_shared<QSemaphore>();
-    QMetaObject::invokeMethod(watcher, [watcher, done]() {
-        setWatchedPath(watcher, QString());
+    QMetaObject::invokeMethod(worker, [worker, done]() {
+        worker->setPath(QString());
         done->release();
     }, Qt::QueuedConnection);
     // Normally a matter of microseconds. The limit only applies while the thread is still
     // busy opening an unreachable folder.
     done->tryAcquire(1, 2000);
 }
+
+#include "folderwatcher.moc"
