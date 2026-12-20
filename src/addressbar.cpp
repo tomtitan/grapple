@@ -2,20 +2,23 @@
 // SPDX-License-Identifier: MIT
 
 #include "addressbar.h"
+#include "async.h"
 #include "directoryreader.h"
+#include "iconloader.h"
 #include "pathutil.h"
+#include "shellintegration.h"
 
 #include <QAbstractItemView>
-#include <QCollator>
 #include <QCompleter>
 #include <QFileIconProvider>
-#include <QFileSystemModel>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
+#include <QPointer>
 #include <QStackedLayout>
+#include <QStringListModel>
 #include <QStyleOptionFrame>
 #include <QToolButton>
 
@@ -58,13 +61,13 @@ AddressBar::AddressBar(QWidget *parent)
     m_edit->installEventFilter(this);
     m_stack->addWidget(m_edit);
 
-    m_completionModel = new QFileSystemModel(this);
-    m_completionModel->setFilter(QDir::AllDirs | QDir::NoDotAndDotDot | QDir::Drives);
-    m_completionModel->setRootPath(QString());
-    auto *completer = new QCompleter(m_completionModel, this);
-    completer->setCaseSensitivity(PathUtil::caseSensitivity());
-    completer->setCompletionMode(QCompleter::PopupCompletion);
-    m_edit->setCompleter(completer);
+    // Completion: the sub folders of the folder typed so far, read in a worker thread.
+    m_completionModel = new QStringListModel(this);
+    m_completer = new QCompleter(m_completionModel, this);
+    m_completer->setCaseSensitivity(PathUtil::caseSensitivity());
+    m_completer->setCompletionMode(QCompleter::PopupCompletion);
+    m_edit->setCompleter(m_completer);
+    connect(m_edit, &QLineEdit::textEdited, this, &AddressBar::updateCompletions);
 
     connect(m_edit, &QLineEdit::returnPressed, this, [this]() {
         const QString text = m_edit->text();
@@ -91,7 +94,9 @@ void AddressBar::setPath(const QString &path)
 
 void AddressBar::startEditing()
 {
+    m_hasCompletionFolder = false; // read the candidates again: the folder may have changed
     m_edit->setText(m_path.isEmpty() ? tr("This PC") : PathUtil::toNative(m_path));
+    updateCompletions(m_edit->text());
     m_stack->setCurrentWidget(m_edit);
     m_edit->setFocus(Qt::ShortcutFocusReason);
     m_edit->selectAll();
@@ -146,40 +151,122 @@ void AddressBar::paintEvent(QPaintEvent *)
     style()->drawPrimitive(QStyle::PE_PanelLineEdit, &opt, &p, this);
 }
 
-void AddressBar::fillSubfolderMenu(QMenu *menu, const QString &folder)
+namespace {
+
+// Entry of a sub folder menu, prepared in a worker thread.
+struct MenuItem
 {
-    menu->clear();
+    QString path;
+    QString text;
+    QList<QImage> icon; // drives only
+    bool offline = false;
+};
+
+QList<MenuItem> readMenuItems(const QString &folder)
+{
+    QList<MenuItem> items;
     if (folder.isEmpty()) {
-        QFileIconProvider provider;
         const FileEntryList drives = DirectoryReader::drives();
         for (const FileEntry &d : drives) {
-            QAction *a = menu->addAction(provider.icon(QFileInfo(d.path)), d.displayName);
-            const QString target = d.path;
+            MenuItem item;
+            item.path = d.path;
+            item.text = d.displayName;
+            item.offline = d.isOffline;
+            // Do not probe a disconnected network drive: it may block until a timeout.
+            if (!d.isOffline)
+                item.icon = IconLoader::loadImages(d.path, {16});
+            items << item;
+        }
+        return items;
+    }
+    const QStringList names = DirectoryReader::subfolderNames(folder, false, false);
+    for (const QString &name : names) {
+        MenuItem item;
+        item.path = PathUtil::join(folder, name);
+        item.text = name;
+        items << item;
+    }
+    return items;
+}
+
+} // namespace
+
+void AddressBar::fillSubfolderMenu(QMenu *menu, const QString &folder)
+{
+    // The menu opens at once with a hint; the entries replace it when the folder has been read.
+    menu->clear();
+    menu->addAction(tr("Loading…"))->setEnabled(false);
+
+    const quint64 request = ++m_menuRequest;
+    QPointer<QMenu> guard(menu);
+    Async::run(this, [folder]() { return readMenuItems(folder); },
+               [this, guard, request](const QList<MenuItem> &items) {
+        if (!guard || request != m_menuRequest)
+            return; // the breadcrumbs have been rebuilt or another menu has been opened
+        QMenu *menu = guard;
+        menu->clear();
+        if (items.isEmpty()) {
+            menu->addAction(tr("(No subfolders)"))->setEnabled(false);
+            return;
+        }
+        for (const MenuItem &item : items) {
+            QIcon icon = folderIcon();
+            if (item.offline)
+                icon = ShellIntegration::disconnectedDriveIcon();
+            else if (!item.icon.isEmpty())
+                icon = IconLoader::toIcon(item.icon);
+            QString text = item.text;
+            QAction *a = menu->addAction(icon, text.replace(QLatin1Char('&'), QLatin1String("&&")));
+            const QString target = item.path;
             connect(a, &QAction::triggered, this, [this, target]() { Q_EMIT navigateRequested(target); });
         }
+    });
+}
+
+void AddressBar::updateCompletions(const QString &text)
+{
+    // Folder part of the text typed so far: "C:\Users\Pub" -> "C:/Users/". Without a
+    // separator the drives are offered.
+    const QString typed = QDir::fromNativeSeparators(text.trimmed());
+    const int slash = typed.lastIndexOf(QLatin1Char('/'));
+    QString folder;
+    if (slash >= 0) {
+        // "\\server" and "\\server\share" are no folders that could be listed.
+        if (typed.startsWith(QLatin1String("//")) && typed.count(QLatin1Char('/')) < 4)
+            return;
+        folder = PathUtil::normalize(typed.left(slash + 1));
+        if (folder.isEmpty() || QDir::isRelativePath(folder))
+            return;
+    }
+    if (m_hasCompletionFolder && PathUtil::equals(folder, m_completionFolder))
         return;
-    }
-    FileEntryList entries;
-    DirectoryReader::read(folder, entries, nullptr, true);
-    QStringList names;
-    for (const FileEntry &e : std::as_const(entries)) {
-        if (e.isDir && !e.isHidden() && !e.isSystem())
-            names << e.name;
-    }
-    QCollator collator;
-    collator.setNumericMode(true);
-    collator.setCaseSensitivity(Qt::CaseInsensitive);
-    std::sort(names.begin(), names.end(), [&](const QString &a, const QString &b) { return collator.compare(a, b) < 0; });
-    if (names.isEmpty()) {
-        QAction *a = menu->addAction(tr("(No subfolders)"));
-        a->setEnabled(false);
-        return;
-    }
-    for (const QString &name : std::as_const(names)) {
-        QAction *a = menu->addAction(folderIcon(), name);
-        const QString target = PathUtil::join(folder, name);
-        connect(a, &QAction::triggered, this, [this, target]() { Q_EMIT navigateRequested(target); });
-    }
+    m_completionFolder = folder;
+    m_hasCompletionFolder = true;
+
+    Async::run(this, [folder]() {
+        QStringList candidates;
+        if (folder.isEmpty()) {
+            const FileEntryList drives = DirectoryReader::drives();
+            for (const FileEntry &d : drives)
+                candidates << PathUtil::toNative(d.path);
+            return candidates;
+        }
+        const QStringList names = DirectoryReader::subfolderNames(folder, false, false);
+        for (const QString &name : names)
+            candidates << PathUtil::toNative(PathUtil::join(folder, name));
+        return candidates;
+    }, [this, folder](const QStringList &candidates) {
+        if (!PathUtil::equals(folder, m_completionFolder))
+            return; // the user has typed on meanwhile
+        m_completionModel->setStringList(candidates);
+        // Offer the new candidates for what has been typed in the meantime.
+        if (m_edit->hasFocus() && !candidates.isEmpty() && !m_edit->text().isEmpty()
+            && m_edit->selectedText().isEmpty()) {
+            m_completer->setCompletionPrefix(m_edit->text());
+            if (m_completer->completionCount() > 0)
+                m_completer->complete();
+        }
+    });
 }
 
 QToolButton *AddressBar::makeArrow(const QString &folder)
@@ -229,7 +316,8 @@ void AddressBar::rebuildCrumbs()
         if (root.isEmpty()) {
             parts.append({m_path, PathUtil::toNative(m_path)}); // UNC or unknown -> single crumb
         } else {
-            parts.append({root, DirectoryReader::driveDisplayName(root)});
+            // Never ask the shell here: that blocks for a drive that does not answer.
+            parts.append({root, DirectoryReader::cachedDisplayName(root)});
             QString current = root;
             const QStringList segments = m_path.mid(root.size()).split(QLatin1Char('/'), Qt::SkipEmptyParts);
             for (const QString &s : segments) {

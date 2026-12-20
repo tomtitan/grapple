@@ -26,6 +26,7 @@ It is written in C++17 with Qt<sup>®</sup> 6 Widgets and integrates directly wi
 - List view: the column width adapts to the longest name (up to 75 % of the view width). Truncated names are shown in full as a tooltip.
 - File extensions are always shown.
 - Thumbnails load asynchronously in a thread pool and are cached.
+- **Responsive on slow drives:** folders, drives, the navigation tree, Quick Access and file icons are read in worker threads, so the window stays usable while a network drive, a VPN connection or a cloud folder answers slowly. Meanwhile the view shows "Loading…" with a spinning circle; an empty folder says "This folder is empty.", and a folder that cannot be read shows the reason instead of a message box.
 
 ### Sorting, grouping, filtering
 - Sort by any column, ascending or descending (column header or menu).
@@ -227,13 +228,17 @@ grapple/
 |---|---|
 | `main.cpp` | Entry point, application metadata, optional start folder argument |
 | `mainwindow.*` | Main window, actions, menus, navigation/history, tree ↔ content synchronisation |
-| `foldermodel.*` | Folder content model: filtering, sorting, two-level grouping, rename, drag & drop |
-| `navigationmodel.*` | "Quick Access" / "This PC" tree, lazy loading of subfolders |
+| `foldermodel.*` | Folder content model: asynchronous loading, filtering, sorting, two-level grouping, rename, drag & drop |
+| `navigationmodel.*` | "Quick Access" / "This PC" tree, lazy loading of subfolders in worker threads ("Loading…" placeholder) |
 | `navigationpane.*` | Left pane: collapsible "Quick Access" list (height fits content, restored on start) above the "This PC" tree |
 | `directoryreader.*` | Folder enumeration incl. Windows attributes (`FindFirstFileExW`), type names, drives |
 | `shellintegration.*` | Windows Shell: context menus (`IContextMenu2/3`, "Unpin from Quick Access" for pinned folders in every view), Recycle Bin / copy (`SHFileOperationW`), open, properties, Quick Access, clipboard |
 | `windowsintegration.*` | Windows integration (menu *Tools*): AppUserModelID, Start menu entry, taskbar pin (`TaskbarManager`, unpin via the internal pin list) |
 | `thumbnailprovider.*` | Asynchronous image thumbnails (thread pool) with cache |
+| `async.*` | Runs blocking work (file system, network drives, Windows Shell) in worker threads and returns the result to the GUI thread |
+| `iconloader.*` | Shell icons of files, folders and drives, fetched in worker threads and cached |
+| `folderwatcher.*` | Watches the current folder for changes (`QFileSystemWatcher` in its own thread) |
+| `statusoverlay.*` | Hint on top of an empty view: "Loading…" with spinner, "This folder is empty." or an error |
 | `addressbar.*` | Breadcrumb address bar |
 | `fileviews.*` | Details / List / Icons views, rename editor |
 | `localization.*` | User interface language: embedded and external translations, system language detection, setting, translators |

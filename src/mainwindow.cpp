@@ -3,15 +3,18 @@
 
 #include "mainwindow.h"
 #include "addressbar.h"
+#include "async.h"
 #include "directoryreader.h"
 #include "fileentry.h"
 #include "fileviews.h"
+#include "folderwatcher.h"
 #include "icons.h"
 #include "localization.h"
 #include "foldermodel.h"
 #include "navigationmodel.h"
 #include "navigationpane.h"
 #include "pathutil.h"
+#include "statusoverlay.h"
 #include "thumbnailprovider.h"
 #include "windowsintegration.h"
 
@@ -25,7 +28,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QFileSystemWatcher>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLocale>
@@ -44,7 +46,6 @@
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTextBrowser>
-#include <QThread>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
@@ -52,6 +53,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <utility>
 
 namespace {
 
@@ -122,12 +124,17 @@ MainWindow::MainWindow(const QString &startPath, QWidget *parent)
     m_navModel = new NavigationModel(this);
     m_navModel->setOwnerWidget(this);
 
-    m_watcher = new QFileSystemWatcher(this);
+    m_watcher = new FolderWatcher(this);
     m_reloadTimer = new QTimer(this);
     m_reloadTimer->setSingleShot(true);
     m_reloadTimer->setInterval(300);
-    connect(m_watcher, &QFileSystemWatcher::directoryChanged, this, [this]() { m_reloadTimer->start(); });
+    connect(m_watcher, &FolderWatcher::changed, this, [this]() { m_reloadTimer->start(); });
     connect(m_reloadTimer, &QTimer::timeout, this, &MainWindow::reloadCurrent);
+
+    m_revealTimer = new QTimer(this);
+    m_revealTimer->setSingleShot(true);
+    m_revealTimer->setInterval(120);
+    connect(m_revealTimer, &QTimer::timeout, this, &MainWindow::revealContent);
 
     m_treeNavTimer = new QTimer(this);
     m_treeNavTimer->setSingleShot(true);
@@ -139,16 +146,15 @@ MainWindow::MainWindow(const QString &startPath, QWidget *parent)
         if (!idx.isValid())
             return;
         const NavigationModel::Kind kind = m_navModel->kindOf(idx);
-        if (kind == NavigationModel::FavoritesSection)
+        if (kind == NavigationModel::FavoritesSection || kind == NavigationModel::Placeholder)
             return;
         const QString path = kind == NavigationModel::ComputerSection ? QString() : m_navModel->pathOf(idx);
         if (m_hasLocation && PathUtil::equals(path, m_current) && path.isEmpty() == m_current.isEmpty())
             return;
         // A favorite is not part of the drive tree: let navigateTo() sync the tree.
         const bool fromTree = m_treeNavSource == m_navView;
-        if (!navigateTo(path, History::Push, fromTree))
-            syncTree();
-        else if (fromTree)
+        navigateTo(path, History::Push, fromTree);
+        if (fromTree)
             syncFavorites();
     });
 
@@ -159,8 +165,24 @@ MainWindow::MainWindow(const QString &startPath, QWidget *parent)
     createStatusBar();
 
     connect(m_model, &FolderModel::structureChanged, this, &MainWindow::onStructureChanged);
+    connect(m_model, &FolderModel::stateChanged, this, [this]() {
+        updateOverlays();
+        updateStatus();
+    });
+    connect(m_model, &FolderModel::loadFinished, this, &MainWindow::onLoadFinished);
+    connect(m_model, &FolderModel::reloadReady, this, &MainWindow::onReloadReady);
+    connect(m_model, &FolderModel::reloadFailed, this, &MainWindow::onReloadFailed);
     connect(m_model, &FolderModel::errorOccurred, this, [this](const QString &msg) {
         QMessageBox::warning(this, QStringLiteral("Grapple"), msg);
+    });
+    connect(m_navModel, &NavigationModel::loaded, this, [this](const QString &path) {
+        if (path.isEmpty()) {
+            // The display names of the drives are known now.
+            m_address->refreshLabels();
+            updateTitle();
+        }
+        if (m_treeSyncPending)
+            syncTree();
     });
 
     qApp->installEventFilter(this);
@@ -195,7 +217,7 @@ void MainWindow::createActions()
     m_actRefresh->setShortcuts({QKeySequence(Qt::Key_F5), QKeySequence(Qt::CTRL | Qt::Key_R)});
     connect(m_actRefresh, &QAction::triggered, this, [this]() {
         if (m_current.isEmpty())
-            m_navModel->refreshAll();
+            m_navModel->reloadDrives();
         reloadCurrent();
         syncTree();
     });
@@ -387,6 +409,9 @@ void MainWindow::createCentralWidgets()
     m_items = new ItemsView(m_stack);
     m_items->setModel(m_model);
     m_stack->addWidget(m_items);
+
+    m_detailsOverlay = new StatusOverlay(m_details);
+    m_itemsOverlay = new StatusOverlay(m_items);
 
     for (QAbstractItemView *view : {static_cast<QAbstractItemView *>(m_details), static_cast<QAbstractItemView *>(m_items)}) {
         connect(view, &QAbstractItemView::doubleClicked, this, &MainWindow::openIndex);
@@ -592,23 +617,26 @@ void MainWindow::loadSettings(const QString &startPath)
     const int mode = qBound(0, s.value(QStringLiteral("view/mode"), int(DetailsMode)).toInt(), 2);
     setViewMode(ViewMode(mode));
 
-    // Start location: command line > last location > home folder.
+    // Start location: command line > last location > home folder > This PC. Whether a folder
+    // exists is found out in the worker thread that reads it; the next candidate is the
+    // fallback (see navigateTo()).
     QStringList candidates;
     if (!startPath.isNull())
         candidates << startPath;
     if (s.contains(QStringLiteral("location/last")))
         candidates << s.value(QStringLiteral("location/last")).toString();
     candidates << QDir::homePath();
+    QStringList locations;
     for (const QString &c : std::as_const(candidates)) {
         QString p = isComputerName(c) ? QString() : PathUtil::normalize(c);
         // A relative folder on the command line ("Grapple.exe .") refers to the working directory.
         if (!p.isEmpty() && QDir::isRelativePath(p))
             p = PathUtil::normalize(QDir::current().absoluteFilePath(p));
-        if (p.isEmpty() || QFileInfo(p).isDir()) {
-            if (navigateTo(p, History::None))
-                break;
-        }
+        locations << p;
     }
+    locations << QString();
+    const QString first = locations.takeFirst();
+    navigateTo(first, History::None, false, QString(), locations);
     updateSortGroupActions();
 }
 
@@ -641,7 +669,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
 // ---------------------------------------------------------------------------
 // Navigation
 
-bool MainWindow::navigateTo(const QString &rawPath, History history, bool fromTree, const QString &selectAfter)
+void MainWindow::navigateTo(const QString &rawPath, History history, bool fromTree, const QString &selectAfter,
+                            const QStringList &fallbacks)
 {
     const QString path = PathUtil::normalize(rawPath);
     if (!path.isEmpty() && QDir::isRelativePath(path)) {
@@ -649,31 +678,7 @@ bool MainWindow::navigateTo(const QString &rawPath, History history, bool fromTr
         QMessageBox::warning(this, QStringLiteral("Grapple"),
                              tr("\"%1\" is not available.\n\nThe folder does not exist or the drive "
                                 "is not ready.").arg(PathUtil::toNative(path)));
-        return false;
-    }
-    if (!path.isEmpty() && !QFileInfo(path).isDir()) {
-        // Remembered network drive that is not connected (yet): connect like Explorer does.
-        const QString root = path.left(3); // "Z:/"
-        if (root.size() == 3 && root.at(1) == QLatin1Char(':') && PathUtil::isRoot(root)) {
-            QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-            const bool restored = DirectoryReader::restoreNetworkDrive(root, quintptr(winId()));
-            QGuiApplication::restoreOverrideCursor();
-            if (restored)
-                m_navModel->refreshDrive(root);
-        }
-    }
-    if (!path.isEmpty() && !QFileInfo(path).isDir()) {
-        QMessageBox::warning(this, QStringLiteral("Grapple"),
-                             tr("\"%1\" is not available.\n\nThe folder does not exist or the drive "
-                                "is not ready.").arg(PathUtil::toNative(path)));
-        return false;
-    }
-    QString error;
-    if (!m_model->setDirectory(path, &error)) {
-        QMessageBox::warning(this, QStringLiteral("Grapple"),
-                             tr("\"%1\" is not accessible.\n\n%2")
-                                 .arg(PathUtil::toNative(path), error));
-        return false;
+        return;
     }
 
     const bool changed = !m_hasLocation || !PathUtil::equals(path, m_current) || path.isEmpty() != m_current.isEmpty();
@@ -697,27 +702,89 @@ bool MainWindow::navigateTo(const QString &rawPath, History history, bool fromTr
     }
     m_current = path;
     m_hasLocation = true;
+    m_fallbacks = fallbacks;
+    m_pendingSelect = selectAfter;
+    m_pendingEdit = false;
 
     m_address->setPath(path);
-    const QString title = path.isEmpty() ? tr("This PC")
-                                         : (PathUtil::isRoot(path) ? DirectoryReader::driveDisplayName(path)
-                                                                   : PathUtil::fileName(path));
-    setWindowTitle(QStringLiteral("%1 - Grapple").arg(title.isEmpty() ? PathUtil::toNative(path) : title));
-    updateWatcher();
+    updateTitle();
+    m_watcher->watch(QString()); // watched again once the folder has been read
+
+    // The folder is read in a worker thread; the model is empty until the content arrives.
+    // A local folder takes a few milliseconds: keep the previous content on screen for that
+    // moment instead of flashing an empty view (see revealContent()).
+    if (isVisible()) {
+        m_stack->setUpdatesEnabled(false);
+        m_revealTimer->start();
+    }
+    m_model->setDirectory(path);
+
+    m_treeSyncPending = false;
     if (!fromTree)
         syncTree();
     updateNavigationActions();
-
-    if (!selectAfter.isEmpty()) {
-        const QModelIndex idx = m_model->indexForPath(selectAfter);
-        if (idx.isValid()) {
-            QAbstractItemView *view = activeView();
-            view->selectionModel()->setCurrentIndex(idx, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
-            view->scrollTo(idx, QAbstractItemView::PositionAtCenter);
-        }
-    }
     updateStatus();
-    return true;
+}
+
+// The folder requested by navigateTo() has been read (or could not be read).
+void MainWindow::onLoadFinished(const QString &path, bool ok, bool driveRestored)
+{
+    revealContent();
+    if (driveRestored && path.size() >= 3)
+        m_navModel->refreshDrive(path.left(3));
+    if (!ok) {
+        if (!m_fallbacks.isEmpty()) {
+            QStringList rest = m_fallbacks;
+            const QString next = rest.takeFirst();
+            navigateTo(next, History::None, false, QString(), rest);
+        }
+        // Otherwise the view shows why the folder is not available (updateOverlays()).
+        return;
+    }
+    m_fallbacks.clear();
+    m_watcher->watch(m_current);
+    if (m_refreshTreeOnLoad) {
+        m_refreshTreeOnLoad = false;
+        m_navModel->refreshFolder(m_current);
+    }
+    applyPendingSelection();
+    m_pendingSelect.clear();
+    m_pendingEdit = false;
+    updateStatus();
+}
+
+void MainWindow::revealContent()
+{
+    m_revealTimer->stop();
+    if (!m_stack->updatesEnabled())
+        m_stack->setUpdatesEnabled(true);
+}
+
+void MainWindow::applyPendingSelection()
+{
+    if (m_pendingSelect.isEmpty())
+        return;
+    const QModelIndex idx = m_model->indexForPath(m_pendingSelect);
+    if (!idx.isValid())
+        return;
+    QAbstractItemView *view = activeView();
+    view->selectionModel()->setCurrentIndex(idx, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    view->scrollTo(idx, QAbstractItemView::PositionAtCenter);
+    if (m_pendingEdit) {
+        view->setFocus();
+        view->edit(idx);
+    }
+    m_pendingSelect.clear();
+    m_pendingEdit = false;
+}
+
+void MainWindow::updateTitle()
+{
+    // cachedDisplayName() never asks the shell; the title is updated once the drives are known.
+    const QString title = m_current.isEmpty() ? tr("This PC")
+                                              : (PathUtil::isRoot(m_current) ? DirectoryReader::cachedDisplayName(m_current)
+                                                                             : PathUtil::fileName(m_current));
+    setWindowTitle(QStringLiteral("%1 - Grapple").arg(title.isEmpty() ? PathUtil::toNative(m_current) : title));
 }
 
 void MainWindow::navigateFromAddressBar(const QString &text)
@@ -739,52 +806,71 @@ void MainWindow::navigateFromAddressBar(const QString &text)
         p = m_current.isEmpty() ? QString() : PathUtil::normalize(PathUtil::join(m_current, p));
     }
 
-    const QFileInfo fi(p);
+    const QString shown = text.trimmed();
     if (p.isEmpty()) {
         QMessageBox::warning(this, QStringLiteral("Grapple"),
-                             tr("\"%1\" was not found. Check the spelling and try again.").arg(text.trimmed()));
+                             tr("\"%1\" was not found. Check the spelling and try again.").arg(shown));
         m_address->setPath(m_current);
-    } else if (fi.isDir()) {
-        navigateTo(p);
-    } else if (fi.isFile()) {
-        openEntry(p, false);
-        m_address->setPath(m_current);
-    } else {
-        QMessageBox::warning(this, QStringLiteral("Grapple"),
-                             tr("\"%1\" was not found. Check the spelling and try again.").arg(text.trimmed()));
-        m_address->setPath(m_current);
+        return;
     }
+    // Folder, file or nothing? Asking the file system may block: do it in a worker thread.
+    enum PathKind { NotFound, IsDir, IsFile };
+    Async::run(this, [p]() {
+        const QFileInfo fi(p);
+        return fi.isDir() ? IsDir : (fi.isFile() ? IsFile : NotFound);
+    }, [this, p, shown](PathKind kind) {
+        switch (kind) {
+        case IsDir:
+            navigateTo(p);
+            break;
+        case IsFile:
+            openEntry(p, false);
+            m_address->setPath(m_current);
+            break;
+        case NotFound:
+            QMessageBox::warning(this, QStringLiteral("Grapple"),
+                                 tr("\"%1\" was not found. Check the spelling and try again.").arg(shown));
+            m_address->setPath(m_current);
+            break;
+        }
+    });
 }
 
 void MainWindow::goBack()
 {
     if (m_backStack.isEmpty())
         return;
+    const QString from = m_current;
     const QString target = m_backStack.takeLast();
-    if (!navigateTo(target, History::Back, false, immediateChild(target, m_current)))
-        m_backStack << target;
+    navigateTo(target, History::Back, false, immediateChild(target, from));
 }
 
 void MainWindow::goForward()
 {
     if (m_forwardStack.isEmpty())
         return;
+    const QString from = m_current;
     const QString target = m_forwardStack.takeLast();
-    if (!navigateTo(target, History::Forward, false, immediateChild(target, m_current)))
-        m_forwardStack << target;
+    navigateTo(target, History::Forward, false, immediateChild(target, from));
 }
 
 void MainWindow::goUp()
 {
     if (m_current.isEmpty())
         return;
-    navigateTo(PathUtil::parentOf(m_current), History::Push, false, m_current);
+    const QString from = m_current;
+    navigateTo(PathUtil::parentOf(from), History::Push, false, from);
 }
 
 void MainWindow::syncTree()
 {
+    // The tree reads the nodes on the way to the current folder in worker threads. Until
+    // all of them are there, the deepest node known so far is selected; the model reports
+    // every step (NavigationModel::loaded()) and this function runs again.
     m_syncingTree = true;
-    const QModelIndex idx = m_navModel->locate(m_current);
+    bool complete = true;
+    const QModelIndex idx = m_navModel->locate(m_current, &complete);
+    m_treeSyncPending = !complete;
     if (idx.isValid()) {
         for (QModelIndex p = idx.parent(); p.isValid(); p = p.parent())
             m_navView->expand(p);
@@ -834,27 +920,16 @@ void MainWindow::updateNavigationActions()
     m_actPaste->setEnabled(inFolder || focusedNavView());
 }
 
-void MainWindow::updateWatcher()
-{
-    const QStringList dirs = m_watcher->directories();
-    if (!dirs.isEmpty())
-        m_watcher->removePaths(dirs);
-    if (!m_current.isEmpty())
-        m_watcher->addPath(m_current);
-}
-
 bool MainWindow::suspendWatcherFor(const QStringList &paths)
 {
     // On Windows the watcher keeps a handle on the current folder, which blocks deleting,
     // renaming or moving that folder or one of its parents. Release it for such operations;
-    // reloadCurrent() re-establishes it.
+    // the next reload re-establishes it.
     if (m_current.isEmpty())
         return false;
     for (const QString &p : paths) {
         if (PathUtil::isInside(m_current, p)) {
-            const QStringList dirs = m_watcher->directories();
-            if (!dirs.isEmpty())
-                m_watcher->removePaths(dirs);
+            m_watcher->release();
             return true;
         }
     }
@@ -868,74 +943,90 @@ void MainWindow::reloadCurrent()
         m_reloadTimer->start();
         return;
     }
+    // Read in a worker thread; continues in onReloadReady() or onReloadFailed().
+    m_model->reload();
+}
+
+// The current folder has been read again: replace the content, keep selection and position.
+void MainWindow::onReloadReady()
+{
+    if (m_details->isEditing() || m_items->isEditing()) {
+        m_model->discardPendingReload();
+        m_reloadTimer->start();
+        return;
+    }
     QAbstractItemView *view = activeView();
     const QStringList selection = selectedPaths();
     const QString current = view->currentIndex().data(FolderModel::PathRole).toString();
     const int vScroll = view->verticalScrollBar()->value();
     const int hScroll = view->horizontalScrollBar()->value();
 
-    QString error;
-    const bool exists = m_current.isEmpty() || QFileInfo(m_current).isDir();
-    if (!exists || !m_model->reload(&error)) {
-        // The folder vanished (deleted/renamed) -> go to the nearest existing parent.
-        QString p = m_current;
-        while (!p.isEmpty() && !QFileInfo(p).isDir())
-            p = PathUtil::parentOf(p);
-        m_navModel->refreshFolder(p);
-        navigateTo(p, History::None);
+    if (!m_model->applyPendingReload())
         return;
-    }
     restoreSelection(selection, current);
     view->verticalScrollBar()->setValue(vScroll);
     view->horizontalScrollBar()->setValue(hScroll);
     m_navModel->refreshFolder(m_current);
-    if (!m_current.isEmpty() && !m_watcher->directories().contains(m_current))
-        updateWatcher();
+    if (!m_current.isEmpty() && !PathUtil::equals(m_watcher->path(), m_current))
+        m_watcher->watch(m_current);
+    applyPendingSelection();
     updateStatus();
+}
+
+// The current folder cannot be read any more (deleted, renamed, drive gone):
+// go to the nearest parent that still exists.
+void MainWindow::onReloadFailed()
+{
+    if (m_current.isEmpty())
+        return;
+    QStringList parents;
+    for (QString p = PathUtil::parentOf(m_current);; p = PathUtil::parentOf(p)) {
+        parents << p;
+        if (p.isEmpty())
+            break;
+    }
+    const QString first = parents.takeFirst();
+    m_refreshTreeOnLoad = true;
+    navigateTo(first, History::None, false, QString(), parents);
 }
 
 void MainWindow::loadFavorites()
 {
-#ifdef Q_OS_WIN
-    if (m_favoritesThread)
+    if (m_favoritesLoading)
         return;
-    QPointer<MainWindow> self(this);
-    QThread *thread = QThread::create([self]() {
-        const QStringList list = ShellIntegration::quickAccessPinnedFolders();
-        QMetaObject::invokeMethod(qApp, [self, list]() {
-            if (self)
-                self->applyFavorites(list);
-        }, Qt::QueuedConnection);
-    });
-    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    m_favoritesThread = thread;
-    thread->start(QThread::LowPriority);
-#else
-    applyFavorites(QStringList());
+    m_favoritesLoading = true;
+    Async::run(this, []() {
+        QStringList list;
+#ifdef Q_OS_WIN
+        const QStringList pinned = ShellIntegration::quickAccessPinnedFolders();
+        for (const QString &p : pinned)
+            list << PathUtil::normalize(p);
 #endif
+        if (list.isEmpty()) {
+            // Fallback when Quick Access cannot be read: Explorer's default pins.
+            const QList<QStandardPaths::StandardLocation> defaults = {
+                QStandardPaths::DesktopLocation, QStandardPaths::DownloadLocation, QStandardPaths::DocumentsLocation,
+                QStandardPaths::PicturesLocation, QStandardPaths::MusicLocation, QStandardPaths::MoviesLocation};
+            for (auto loc : defaults) {
+                const QString p = PathUtil::normalize(QStandardPaths::writableLocation(loc));
+                if (!p.isEmpty() && QFileInfo(p).isDir() && !list.contains(p))
+                    list << p;
+            }
+        }
+        return list;
+    }, [this](const QStringList &list) {
+        m_favoritesLoading = false;
+        applyFavorites(list);
+    });
 }
 
 void MainWindow::applyFavorites(const QStringList &paths)
 {
-    QStringList list;
-    for (const QString &p : paths)
-        list << PathUtil::normalize(p);
-    if (list.isEmpty()) {
-        // Fallback when Quick Access cannot be read: Explorer's default pins.
-        const QList<QStandardPaths::StandardLocation> defaults = {
-            QStandardPaths::DesktopLocation, QStandardPaths::DownloadLocation, QStandardPaths::DocumentsLocation,
-            QStandardPaths::PicturesLocation, QStandardPaths::MusicLocation, QStandardPaths::MoviesLocation};
-        for (auto loc : defaults) {
-            const QString p = PathUtil::normalize(QStandardPaths::writableLocation(loc));
-            if (!p.isEmpty() && QFileInfo(p).isDir() && !list.contains(p))
-                list << p;
-        }
-    }
     m_syncingTree = true;
-    m_navModel->setFavorites(list);
+    m_navModel->setFavorites(paths);
     m_navPane->setFavoritesLoaded();
     m_syncingTree = false;
-    syncTree();
+    syncFavorites();
 }
 
 // ---------------------------------------------------------------------------
@@ -996,6 +1087,7 @@ void MainWindow::applyIconSizeToView()
         m_items->setWordWrap(false);
         m_items->setTextElideMode(Qt::ElideRight);
         m_model->setThumbnailSize(0);
+        m_model->setIconSize(16);
         break;
     case IconsMode: {
         m_items->setViewMode(QListView::IconMode);
@@ -1011,10 +1103,12 @@ void MainWindow::applyIconSizeToView()
         m_items->setWordWrap(true);
         m_items->setTextElideMode(Qt::ElideRight);
         m_model->setThumbnailSize(m_iconSize >= 48 ? m_iconSize : 0);
+        m_model->setIconSize(m_iconSize);
         break;
     }
     case DetailsMode:
         m_model->setThumbnailSize(0);
+        m_model->setIconSize(16);
         break;
     }
     m_items->restoreDragDrop();
@@ -1031,6 +1125,7 @@ void MainWindow::onStructureChanged()
             m_details->setFirstColumnSpanned(r, QModelIndex(), true);
         m_details->expandAll();
     }
+    updateOverlays();
     updateStatus();
 }
 
@@ -1084,7 +1179,10 @@ void MainWindow::updateStatus()
     if (!m_statusCount)
         return;
     const int count = m_model->visibleCount();
-    m_statusCount->setText(tr("%n item(s)", nullptr, count));
+    if (m_model->state() == FolderModel::State::Loading)
+        m_statusCount->setText(tr("Loading…"));
+    else
+        m_statusCount->setText(tr("%n item(s)", nullptr, count));
 
     const QList<const FileEntry *> sel = selectedEntries();
     if (sel.isEmpty()) {
@@ -1102,6 +1200,43 @@ void MainWindow::updateStatus()
         if (onlyFiles)
             text += QStringLiteral(", %1").arg(QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeTraditionalFormat));
         m_statusSelection->setText(QStringLiteral("  |  ") + text);
+    }
+}
+
+// Hint in the (empty) views: loading, the reason why the folder cannot be shown, or "empty".
+void MainWindow::updateOverlays()
+{
+    if (!m_detailsOverlay)
+        return;
+    QString text;
+    bool loading = false;
+    switch (m_model->state()) {
+    case FolderModel::State::Idle:
+        break;
+    case FolderModel::State::Loading:
+        loading = true;
+        break;
+    case FolderModel::State::Failed:
+        if (m_model->loadNotFound()) {
+            text = tr("\"%1\" is not available.\n\nThe folder does not exist or the drive "
+                      "is not ready.").arg(PathUtil::toNative(m_model->directory()));
+        } else {
+            text = tr("\"%1\" is not accessible.\n\n%2")
+                       .arg(PathUtil::toNative(m_model->directory()), m_model->loadError());
+        }
+        break;
+    case FolderModel::State::Ready:
+        if (m_model->visibleCount() == 0)
+            text = tr("This folder is empty.");
+        break;
+    }
+    for (StatusOverlay *overlay : {m_detailsOverlay, m_itemsOverlay}) {
+        if (loading)
+            overlay->showLoading(tr("Loading…"));
+        else if (text.isEmpty())
+            overlay->clear();
+        else
+            overlay->showMessage(text);
     }
 }
 
@@ -1221,22 +1356,41 @@ void MainWindow::openEntry(const QString &path, bool isDir)
         return;
     }
 #ifdef Q_OS_WIN
-    // Shortcuts (.lnk) to folders are opened inside Grapple.
-    const QFileInfo fi(path);
-    if (fi.isShortcut()) {
-        const QString target = fi.symLinkTarget();
-        if (!target.isEmpty() && QFileInfo(target).isDir()) {
-            navigateTo(target);
-            return;
-        }
+    // Shortcuts (.lnk) to folders are opened inside Grapple. Resolving the shortcut and
+    // looking at its target may block (network): do it in a worker thread.
+    if (path.endsWith(QLatin1String(".lnk"), Qt::CaseInsensitive)) {
+        Async::run(this, [path]() {
+            const QFileInfo fi(path);
+            const QString target = fi.isShortcut() ? fi.symLinkTarget() : QString();
+            return (!target.isEmpty() && QFileInfo(target).isDir()) ? target : QString();
+        }, [this, path](const QString &folder) {
+            if (folder.isEmpty())
+                launchFile(path);
+            else
+                navigateTo(folder);
+        });
+        return;
     }
 #endif
-    QString error;
-    if (!ShellIntegration::openFile(this, path, &error)) {
-        QMessageBox::warning(this, QStringLiteral("Grapple"),
-                             tr("\"%1\" could not be opened.\n\n%2")
-                                 .arg(PathUtil::fileName(path), error));
-    }
+    launchFile(path);
+}
+
+// Opens a file with its associated application. The shell reads from the file before it
+// starts the application, so this runs in a worker thread as well.
+void MainWindow::launchFile(const QString &path)
+{
+    const quintptr window = quintptr(winId());
+    Async::run(this, [window, path]() {
+        QString error;
+        const bool ok = ShellIntegration::openFile(window, path, &error);
+        return std::make_pair(ok, error);
+    }, [this, path](const std::pair<bool, QString> &result) {
+        if (!result.first) {
+            QMessageBox::warning(this, QStringLiteral("Grapple"),
+                                 tr("\"%1\" could not be opened.\n\n%2")
+                                     .arg(PathUtil::fileName(path), result.second));
+        }
+    });
 }
 
 void MainWindow::deleteSelected(bool toRecycleBin)
@@ -1303,26 +1457,28 @@ void MainWindow::createNewFolder()
 {
     if (m_current.isEmpty())
         return;
+    const QString folder = m_current;
     const QString base = tr("New folder");
-    QString name = base;
-    for (int n = 2; QFileInfo::exists(PathUtil::join(m_current, name)); ++n)
-        name = QStringLiteral("%1 (%2)").arg(base).arg(n);
-    if (!QDir(m_current).mkdir(name)) {
-        QMessageBox::warning(this, QStringLiteral("Grapple"),
-                             tr("The folder could not be created.\nYou may not have permission to write to "
-                                "\"%1\".").arg(PathUtil::toNative(m_current)));
-        return;
-    }
-    m_model->reload();
-    m_navModel->refreshFolder(m_current);
-    const QModelIndex idx = m_model->indexForPath(PathUtil::join(m_current, name));
-    if (!idx.isValid())
-        return;
-    QAbstractItemView *view = activeView();
-    view->setFocus();
-    view->selectionModel()->setCurrentIndex(idx, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
-    view->scrollTo(idx);
-    view->edit(idx);
+    // Finding a free name and creating the folder touches the file system: worker thread.
+    Async::run(this, [folder, base]() {
+        QString name = base;
+        for (int n = 2; QFileInfo::exists(PathUtil::join(folder, name)); ++n)
+            name = QStringLiteral("%1 (%2)").arg(base).arg(n);
+        return QDir(folder).mkdir(name) ? PathUtil::join(folder, name) : QString();
+    }, [this, folder](const QString &created) {
+        if (created.isEmpty()) {
+            QMessageBox::warning(this, QStringLiteral("Grapple"),
+                                 tr("The folder could not be created.\nYou may not have permission to write to "
+                                    "\"%1\".").arg(PathUtil::toNative(folder)));
+            return;
+        }
+        if (!PathUtil::equals(folder, m_current))
+            return; // the user has moved on meanwhile
+        // Select the new folder and start renaming it as soon as the reload shows it.
+        m_pendingSelect = created;
+        m_pendingEdit = true;
+        m_model->reload();
+    });
 }
 
 void MainWindow::showPropertiesOfSelection()
@@ -1416,6 +1572,8 @@ void MainWindow::onTreeContextMenu(QTreeView *view, const QPoint &pos)
         return;
     }
     const NavigationModel::Kind kind = m_navModel->kindOf(idx);
+    if (kind == NavigationModel::Placeholder)
+        return;
     if (kind == NavigationModel::FavoritesSection || kind == NavigationModel::ComputerSection) {
         QMenu menu(this);
         if (kind == NavigationModel::FavoritesSection)

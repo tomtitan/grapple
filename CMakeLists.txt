@@ -31,6 +31,14 @@ set(SOURCES
     src/thumbnailprovider.h
     src/addressbar.cpp
     src/addressbar.h
+    src/async.cpp
+    src/async.h
+    src/folderwatcher.cpp
+    src/folderwatcher.h
+    src/iconloader.cpp
+    src/iconloader.h
+    src/statusoverlay.cpp
+    src/statusoverlay.h
     src/fileviews.cpp
     src/fileviews.h
     src/icons.cpp

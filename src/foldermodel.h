@@ -12,13 +12,17 @@
 #include <QIcon>
 #include <QPointer>
 
-class QMimeData;
 #include <QWidget>
+
+class IconCache;
+class QMimeData;
 class ThumbnailProvider;
 
 // Contents of one folder. Supports sorting by every column (optionally folders first),
 // filtering of hidden/system items and grouping by one column. When grouped, the model is a
 // two-level tree (group rows with the entries as children), otherwise a flat list.
+// The folder is read in a worker thread: setDirectory() and reload() return at once, the
+// result is announced by signals.
 class FolderModel : public QAbstractItemModel
 {
     Q_OBJECT
@@ -39,13 +43,34 @@ public:
         IsGroupRole,
     };
 
+    enum class State {
+        Idle,    // no folder set yet
+        Loading, // the folder is being read, the model is empty
+        Ready,   // the folder has been read
+        Failed   // the folder could not be read, the model is empty (see loadError())
+    };
+
     explicit FolderModel(ThumbnailProvider *thumbnails, QObject *parent = nullptr);
 
     void setOwnerWidget(QWidget *w) { m_owner = w; }
 
-    // Loads 'path' ("" = This PC). On error the model stays unchanged.
-    bool setDirectory(const QString &path, QString *error = nullptr);
-    bool reload(QString *error = nullptr);
+    // Switches to 'path' ("" = This PC): the model becomes empty at once (Loading) and is
+    // filled when the folder has been read; then loadFinished() is emitted.
+    void setDirectory(const QString &path);
+
+    // Reads the current folder again. The model keeps its content meanwhile. The new content
+    // is not applied automatically: reloadReady() is emitted and the receiver calls
+    // applyPendingReload() (or discardPendingReload(), e.g. while an item is being renamed).
+    // If the folder cannot be read any more, reloadFailed() is emitted instead.
+    // In the states Loading and Failed this is the same as setDirectory(directory()).
+    void reload();
+    bool applyPendingReload();
+    void discardPendingReload();
+
+    State state() const { return m_state; }
+    bool loadNotFound() const { return m_loadNotFound; } // Failed: folder or drive missing
+    QString loadError() const { return m_loadError; }    // Failed: system message, if any
+
     QString directory() const { return m_directory; }
     bool isComputer() const { return m_directory.isEmpty(); }
 
@@ -64,6 +89,9 @@ public:
 
     // Size of image previews; 0 disables previews (file type icons only).
     void setThumbnailSize(int size);
+
+    // Icon size of the view showing the model; decides which sizes are requested from the shell.
+    void setIconSize(int size);
 
     int sortColumn() const { return m_sortColumn; }
     Qt::SortOrder sortOrder() const { return m_sortOrder; }
@@ -104,6 +132,10 @@ Q_SIGNALS:
     void renamed(const QString &oldPath, const QString &newPath);
     void errorOccurred(const QString &message);
     void structureChanged(); // after reset or re-sorting
+    void stateChanged();
+    void loadFinished(const QString &path, bool ok, bool driveRestored); // after setDirectory()
+    void reloadReady();
+    void reloadFailed();
 
 private:
     struct Group
@@ -121,11 +153,21 @@ private:
     QString attributeString(const FileEntry &e) const;
     QString dropTarget(const QModelIndex &parent) const;
     void onThumbnailReady(const QString &path);
+    void startLoading(bool isReload);
+    void setState(State state);
+    void emitDecorationChanged();
     static QString lookupKey(const QString &path);
 
     QPointer<QWidget> m_owner;
     ThumbnailProvider *m_thumbnails;
+    IconCache *m_icons;
     QString m_directory;
+    State m_state = State::Idle;
+    bool m_loadNotFound = false;
+    QString m_loadError;
+    quint64 m_request = 0;        // id of the newest read request; older results are dropped
+    bool m_hasPendingReload = false;
+    FileEntryList m_pendingReload;
     FileEntryList m_all;
     QVector<int> m_visible;
     QVector<Group> m_groups;
@@ -139,8 +181,11 @@ private:
     int m_sortColumn = NameColumn;
     Qt::SortOrder m_sortOrder = Qt::AscendingOrder;
     int m_thumbnailSize = 0;
+    int m_iconSize = 16;
 
     QCollator m_collator;
     QFileIconProvider m_iconProvider;
-    mutable QHash<QString, QIcon> m_iconCache;
+    QIcon m_folderIcon; // generic icons: no access to the file system needed
+    QIcon m_fileIcon;
+    QIcon m_driveIcon;
 };

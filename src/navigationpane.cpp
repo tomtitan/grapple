@@ -3,6 +3,7 @@
 
 #include "navigationpane.h"
 #include "navigationmodel.h"
+#include "statusoverlay.h"
 
 #include <QHBoxLayout>
 #include <QToolButton>
@@ -44,6 +45,8 @@ NavigationPane::NavigationPane(NavigationModel *model, QWidget *parent)
     m_favView->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     m_favView->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     layout->addWidget(m_favView);
+    m_favOverlay = new StatusOverlay(m_favView);
+    m_favOverlay->showLoading(tr("Loading…"));
 
     m_treeView = createView();
     m_treeView->setIndentation(14);
@@ -103,6 +106,8 @@ void NavigationPane::updateFavoritesHeight()
     // While the favorites are still loading, keep the height of the last session so
     // the drive tree does not jump once they arrive.
     m_contentHeight = rows * rowHeight + frame;
+    if (rows == 0)
+        m_contentHeight += m_favOverlay->minimumHeightHint(); // room for the hint text
     if (!m_favoritesLoaded)
         m_contentHeight = qMax(m_contentHeight, m_restoredHeight);
 
@@ -128,6 +133,10 @@ void NavigationPane::setRestoredFavoritesHeight(int height)
 void NavigationPane::setFavoritesLoaded()
 {
     m_favoritesLoaded = true;
+    if (m_model->rowCount(m_model->favoritesIndex()) > 0)
+        m_favOverlay->clear();
+    else
+        m_favOverlay->showMessage(tr("No pinned folders"));
     updateFavoritesHeight();
 }
 

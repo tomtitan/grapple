@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 #include "navigationmodel.h"
+#include "async.h"
 #include "directoryreader.h"
 #include "foldermodel.h"
+#include "iconloader.h"
 #include "icons.h"
 #include "pathutil.h"
 #include "shellintegration.h"
@@ -12,6 +14,7 @@
 #include <QMimeData>
 
 #include <algorithm>
+#include <utility>
 
 int NavigationModel::Node::row() const
 {
@@ -29,7 +32,9 @@ NavigationModel::NavigationModel(QObject *parent)
 {
     m_collator.setNumericMode(true);
     m_collator.setCaseSensitivity(Qt::CaseInsensitive);
+    // Generic icons: they do not need any access to the file system.
     m_folderIcon = m_iconProvider.icon(QFileIconProvider::Folder);
+    m_driveIcon = m_iconProvider.icon(QFileIconProvider::Drive);
     buildRoots();
 }
 
@@ -47,59 +52,18 @@ std::unique_ptr<NavigationModel::Node> NavigationModel::makeFolderNode(Node *par
     return n;
 }
 
-void NavigationModel::buildFavorites()
-{
-    m_favorites->children.clear();
-    for (const QString &p : std::as_const(m_favoritePaths)) {
-        auto n = std::make_unique<Node>();
-        n->kind = Favorite;
-        n->path = p;
-#ifdef Q_OS_WIN
-        n->label = DirectoryReader::driveDisplayName(p); // localized name, e.g. "Dokumente"
-#else
-        n->label = PathUtil::fileName(p);
-#endif
-        if (n->label.isEmpty())
-            n->label = PathUtil::toNative(p);
-        n->icon = m_iconProvider.icon(QFileInfo(p));
-        if (n->icon.isNull())
-            n->icon = m_folderIcon;
-        n->parent = m_favorites;
-        m_favorites->children.push_back(std::move(n));
-    }
-    m_favorites->loaded = true;
-}
-
-void NavigationModel::buildDrives()
-{
-    m_computer->children.clear();
-    const FileEntryList drives = DirectoryReader::drives();
-    for (const FileEntry &d : drives) {
-        auto n = std::make_unique<Node>();
-        n->kind = Drive;
-        n->path = d.path;
-        n->label = d.displayName;
-        // Do not probe a disconnected network drive: it may block until a timeout.
-        n->icon = d.isOffline ? ShellIntegration::disconnectedDriveIcon()
-                              : m_iconProvider.icon(QFileInfo(d.path));
-        if (n->icon.isNull())
-            n->icon = m_iconProvider.icon(QFileIconProvider::Drive);
-        n->parent = m_computer;
-        m_computer->children.push_back(std::move(n));
-    }
-    m_computer->loaded = true;
-}
-
+// Only creates the two sections. The drives are read when "This PC" is expanded (fetchMore()).
 void NavigationModel::buildRoots()
 {
     m_root = std::make_unique<Node>();
-    m_root->loaded = true;
+    m_root->state = LoadState::Loaded;
 
     auto fav = std::make_unique<Node>();
     fav->kind = FavoritesSection;
     fav->label = tr("Quick access");
     fav->icon = Icons::icon(Icons::Id::QuickAccess);
     fav->parent = m_root.get();
+    fav->state = LoadState::Loaded;
     m_favorites = fav.get();
     m_root->children.push_back(std::move(fav));
 
@@ -110,9 +74,6 @@ void NavigationModel::buildRoots()
     pc->parent = m_root.get();
     m_computer = pc.get();
     m_root->children.push_back(std::move(pc));
-
-    buildFavorites();
-    buildDrives();
 }
 
 void NavigationModel::setFavorites(const QStringList &paths)
@@ -125,14 +86,54 @@ void NavigationModel::setFavorites(const QStringList &paths)
         m_favorites->children.clear();
         endRemoveRows();
     }
-    if (paths.isEmpty()) {
-        m_favoritePaths.clear();
-        return;
-    }
-    beginInsertRows(favIdx, 0, paths.size() - 1);
     m_favoritePaths = paths;
-    buildFavorites();
+    if (paths.isEmpty())
+        return;
+
+    beginInsertRows(favIdx, 0, paths.size() - 1);
+    for (const QString &p : paths) {
+        auto n = std::make_unique<Node>();
+        n->kind = Favorite;
+        n->path = p;
+        n->label = DirectoryReader::cachedDisplayName(p);
+        n->icon = m_favoriteIcons.value(p, m_folderIcon);
+        n->parent = m_favorites;
+        n->state = LoadState::Loaded;
+        m_favorites->children.push_back(std::move(n));
+    }
     endInsertRows();
+
+    for (const QString &p : paths)
+        resolveFavorite(p);
+}
+
+// Localized name (e.g. "Dokumente") and icon of a favorite. Both come from the shell, which
+// has to reach the folder for them: slow for network and cloud folders.
+void NavigationModel::resolveFavorite(const QString &path)
+{
+    Async::run(this, [path]() {
+        ItemInfo info;
+        info.path = path;
+#ifdef Q_OS_WIN
+        info.label = DirectoryReader::driveDisplayName(path);
+#endif
+        info.icon = IconLoader::loadImages(path, {16});
+        return info;
+    }, [this](const ItemInfo &info) {
+        const QIcon icon = IconLoader::toIcon(info.icon);
+        if (!icon.isNull())
+            m_favoriteIcons.insert(info.path, icon);
+        for (const auto &n : m_favorites->children) {
+            if (n->path != info.path)
+                continue;
+            if (!info.label.isEmpty())
+                n->label = info.label;
+            if (!icon.isNull())
+                n->icon = icon;
+            const QModelIndex idx = indexOf(n.get());
+            Q_EMIT dataChanged(idx, idx);
+        }
+    });
 }
 
 void NavigationModel::setFilters(bool showHidden, bool showSystem)
@@ -146,45 +147,154 @@ void NavigationModel::setFilters(bool showHidden, bool showSystem)
 
 void NavigationModel::refreshAll()
 {
+    ++m_epoch;
     beginResetModel();
-    buildRoots();
+    for (const auto &d : m_computer->children) {
+        if (d->kind != Drive)
+            continue;
+        d->children.clear();
+        d->state = LoadState::NotLoaded;
+    }
     endResetModel();
 }
 
-QStringList NavigationModel::subfolders(const QString &path) const
+void NavigationModel::reloadDrives()
 {
-    FileEntryList list;
-    DirectoryReader::read(path, list, nullptr, true);
-    QStringList names;
-    names.reserve(list.size());
-    for (const FileEntry &e : std::as_const(list)) {
-        if (!e.isDir)
-            continue;
-        if (e.isHidden() && !m_showHidden)
-            continue;
-        if (e.isSystem() && !m_showSystem)
-            continue;
-        names << e.name;
+    if (m_computer->state == LoadState::Loading)
+        return;
+    ++m_epoch;
+    beginResetModel();
+    m_computer->children.clear();
+    m_computer->state = LoadState::NotLoaded;
+    endResetModel();
+    startLoading(m_computer); // no-op if a view has already requested the drives after the reset
+}
+
+// Marks 'node' as loading, shows the placeholder below it and starts reading its children.
+void NavigationModel::startLoading(Node *node)
+{
+    if (!node || node->state != LoadState::NotLoaded)
+        return;
+    if (node->kind != ComputerSection && node->kind != Drive && node->kind != Folder)
+        return;
+
+    auto placeholder = std::make_unique<Node>();
+    placeholder->kind = Placeholder;
+    placeholder->label = tr("Loading…");
+    placeholder->parent = node;
+    placeholder->state = LoadState::Loaded;
+    beginInsertRows(indexOf(node), 0, 0);
+    node->state = LoadState::Loading;
+    node->children.push_back(std::move(placeholder));
+    endInsertRows();
+
+    if (node->kind == ComputerSection) {
+        Async::run(this, []() {
+            QList<ItemInfo> drives;
+            const FileEntryList entries = DirectoryReader::drives();
+            for (const FileEntry &e : entries) {
+                ItemInfo info;
+                info.path = e.path;
+                info.label = e.displayName;
+                info.offline = e.isOffline;
+                // Do not probe a disconnected network drive: it may block until a timeout.
+                if (!e.isOffline)
+                    info.icon = IconLoader::loadImages(e.path, {16});
+                drives << info;
+            }
+            return drives;
+        }, [this](const QList<ItemInfo> &drives) { applyDrives(drives); });
+        return;
     }
-    std::sort(names.begin(), names.end(), [this](const QString &a, const QString &b) {
-        return m_collator.compare(a, b) < 0;
+
+    const QString path = node->path;
+    const bool showHidden = m_showHidden;
+    const bool showSystem = m_showSystem;
+    const quint64 epoch = m_epoch;
+    Async::run(this, [path, showHidden, showSystem]() {
+        return DirectoryReader::subfolderNames(path, showHidden, showSystem);
+    }, [this, path, epoch](const QStringList &names) {
+        if (epoch == m_epoch)
+            applySubfolders(path, names);
     });
-    return names;
+}
+
+// Replaces the placeholder of a loading node by its children.
+void NavigationModel::finishLoading(Node *node, std::vector<std::unique_ptr<Node>> children)
+{
+    const QModelIndex idx = indexOf(node);
+    // Insert first and remove the placeholder afterwards: the node never is without
+    // children in between, so the views keep it expanded.
+    if (!children.empty()) {
+        beginInsertRows(idx, 1, int(children.size()));
+        for (auto &c : children)
+            node->children.push_back(std::move(c));
+        endInsertRows();
+    }
+    beginRemoveRows(idx, 0, 0);
+    node->children.erase(node->children.begin());
+    node->state = LoadState::Loaded;
+    endRemoveRows();
+    Q_EMIT dataChanged(idx, idx); // updates the expand indicator
+}
+
+void NavigationModel::applyDrives(const QList<ItemInfo> &drives)
+{
+    if (m_computer->state != LoadState::Loading)
+        return;
+    std::vector<std::unique_ptr<Node>> nodes;
+    for (const ItemInfo &d : drives) {
+        auto n = std::make_unique<Node>();
+        n->kind = Drive;
+        n->path = d.path;
+        n->label = d.label;
+        n->icon = d.offline ? ShellIntegration::disconnectedDriveIcon() : IconLoader::toIcon(d.icon);
+        if (n->icon.isNull())
+            n->icon = m_driveIcon;
+        n->parent = m_computer;
+        nodes.push_back(std::move(n));
+    }
+    finishLoading(m_computer, std::move(nodes));
+    Q_EMIT loaded(QString());
+}
+
+void NavigationModel::applySubfolders(const QString &path, const QStringList &names)
+{
+    std::vector<Node *> nodes;
+    collect(m_root.get(), path, LoadState::Loading, nodes);
+    for (Node *node : nodes) {
+        std::vector<std::unique_ptr<Node>> children;
+        children.reserve(size_t(names.size()));
+        for (const QString &name : names)
+            children.push_back(makeFolderNode(node, PathUtil::join(node->path, name), name));
+        finishLoading(node, std::move(children));
+    }
+    if (!nodes.empty())
+        Q_EMIT loaded(path);
 }
 
 void NavigationModel::refreshDrive(const QString &rootPath)
 {
-    for (const auto &d : m_computer->children) {
-        if (!PathUtil::equals(d->path, rootPath))
-            continue;
-        d->label = DirectoryReader::driveDisplayName(rootPath);
-        d->icon = m_iconProvider.icon(QFileInfo(rootPath));
-        if (d->icon.isNull())
-            d->icon = m_iconProvider.icon(QFileIconProvider::Drive);
-        const QModelIndex idx = indexOf(d.get());
-        Q_EMIT dataChanged(idx, idx);
-        break;
-    }
+    Async::run(this, [rootPath]() {
+        ItemInfo info;
+        info.path = rootPath;
+        info.label = DirectoryReader::driveDisplayName(rootPath);
+        info.icon = IconLoader::loadImages(rootPath, {16});
+        return info;
+    }, [this](const ItemInfo &info) {
+        for (const auto &d : m_computer->children) {
+            if (d->kind != Drive || !PathUtil::equals(d->path, info.path))
+                continue;
+            d->label = info.label;
+            d->icon = IconLoader::toIcon(info.icon);
+            if (d->icon.isNull())
+                d->icon = m_driveIcon;
+            const QModelIndex idx = indexOf(d.get());
+            Q_EMIT dataChanged(idx, idx);
+            break;
+        }
+        Q_EMIT loaded(QString()); // the display name of the drive is known now
+    });
     refreshFolder(rootPath);
 }
 
@@ -224,16 +334,18 @@ NavigationModel::Kind NavigationModel::kindOf(const QModelIndex &index) const
     return n ? n->kind : Folder;
 }
 
-void NavigationModel::ensureLoaded(Node *node)
+QModelIndex NavigationModel::locate(const QString &path, bool *complete)
 {
-    if (node && !node->loaded)
-        fetchMore(indexOf(node));
-}
-
-QModelIndex NavigationModel::locate(const QString &path)
-{
+    bool dummy = true;
+    bool &done = complete ? *complete : dummy;
+    done = true;
     if (path.isEmpty())
         return computerIndex();
+    if (m_computer->state != LoadState::Loaded) {
+        startLoading(m_computer);
+        done = false;
+        return computerIndex();
+    }
     Node *best = nullptr;
     for (const auto &d : m_computer->children) {
         if (PathUtil::isInside(path, d->path) && (!best || d->path.size() > best->path.size()))
@@ -245,7 +357,11 @@ QModelIndex NavigationModel::locate(const QString &path)
     Node *current = best;
     const QStringList segments = path.mid(best->path.size()).split(QLatin1Char('/'), Qt::SkipEmptyParts);
     for (const QString &segment : segments) {
-        ensureLoaded(current);
+        if (current->state != LoadState::Loaded) {
+            startLoading(current);
+            done = false;
+            break;
+        }
         Node *next = nullptr;
         for (const auto &child : current->children) {
             if (PathUtil::equals(child->label, segment)) {
@@ -260,14 +376,12 @@ QModelIndex NavigationModel::locate(const QString &path)
     return indexOf(current);
 }
 
-void NavigationModel::collectLoaded(Node *node, const QString &path, std::vector<Node *> &out)
+void NavigationModel::collect(Node *node, const QString &path, LoadState state, std::vector<Node *> &out)
 {
-    if (!node->loaded)
-        return;
-    if ((node->kind == Favorite || node->kind == Drive || node->kind == Folder) && PathUtil::equals(node->path, path))
+    if ((node->kind == Drive || node->kind == Folder) && node->state == state && PathUtil::equals(node->path, path))
         out.push_back(node);
     for (const auto &c : node->children)
-        collectLoaded(c.get(), path, out);
+        collect(c.get(), path, state, out);
 }
 
 void NavigationModel::refreshFolder(const QString &path)
@@ -275,11 +389,28 @@ void NavigationModel::refreshFolder(const QString &path)
     if (path.isEmpty())
         return;
     std::vector<Node *> nodes;
-    collectLoaded(m_root.get(), path, nodes);
+    collect(m_root.get(), path, LoadState::Loaded, nodes);
     if (nodes.empty())
         return;
-    const QStringList names = subfolders(path);
 
+    const bool showHidden = m_showHidden;
+    const bool showSystem = m_showSystem;
+    const quint64 epoch = m_epoch;
+    Async::run(this, [path, showHidden, showSystem]() {
+        bool ok = false;
+        const QStringList names = DirectoryReader::subfolderNames(path, showHidden, showSystem, &ok);
+        return std::make_pair(ok, names);
+    }, [this, path, epoch](const std::pair<bool, QStringList> &result) {
+        // A folder that cannot be read at the moment keeps its nodes (e.g. a network hiccup).
+        if (result.first && epoch == m_epoch)
+            applyRefresh(path, result.second);
+    });
+}
+
+void NavigationModel::applyRefresh(const QString &path, const QStringList &names)
+{
+    std::vector<Node *> nodes;
+    collect(m_root.get(), path, LoadState::Loaded, nodes);
     for (Node *node : nodes) {
         const QModelIndex parentIdx = indexOf(node);
         // Remove vanished folders.
@@ -345,9 +476,9 @@ int NavigationModel::columnCount(const QModelIndex &) const
 bool NavigationModel::hasChildren(const QModelIndex &parent) const
 {
     const Node *n = nodeOf(parent);
-    if (!n || n->kind == Favorite) // favorites are plain links without sub folders
+    if (!n || n->kind == Favorite || n->kind == Placeholder) // favorites are plain links without sub folders
         return false;
-    if (!n->loaded)
+    if (n->state == LoadState::NotLoaded)
         return true; // unknown until expanded
     return !n->children.empty();
 }
@@ -355,24 +486,14 @@ bool NavigationModel::hasChildren(const QModelIndex &parent) const
 bool NavigationModel::canFetchMore(const QModelIndex &parent) const
 {
     const Node *n = nodeOf(parent);
-    return n && n->kind != Favorite && !n->loaded;
+    return n && (n->kind == ComputerSection || n->kind == Drive || n->kind == Folder)
+        && n->state == LoadState::NotLoaded;
 }
 
 void NavigationModel::fetchMore(const QModelIndex &parent)
 {
-    Node *n = nodeOf(parent);
-    if (!n || n->loaded || n->kind == Favorite)
-        return;
-    const QStringList names = subfolders(n->path);
-    n->loaded = true;
-    if (names.isEmpty()) {
-        Q_EMIT dataChanged(parent, parent); // removes the expand indicator
-        return;
-    }
-    beginInsertRows(parent, 0, names.size() - 1);
-    for (const QString &name : names)
-        n->children.push_back(makeFolderNode(n, PathUtil::join(n->path, name), name));
-    endInsertRows();
+    if (parent.isValid())
+        startLoading(nodeOf(parent));
 }
 
 QVariant NavigationModel::data(const QModelIndex &index, int role) const
@@ -399,7 +520,7 @@ QVariant NavigationModel::data(const QModelIndex &index, int role) const
 Qt::ItemFlags NavigationModel::flags(const QModelIndex &index) const
 {
     const Node *n = nodeOf(index);
-    if (!index.isValid() || !n)
+    if (!index.isValid() || !n || n->kind == Placeholder)
         return Qt::NoItemFlags;
     if (n->kind == FavoritesSection)
         return Qt::ItemIsEnabled;

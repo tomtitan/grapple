@@ -7,7 +7,10 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QCollator>
 #include <QHash>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QStorageInfo>
 
 #ifdef Q_OS_WIN
@@ -21,6 +24,10 @@
 namespace DirectoryReader {
 
 namespace {
+
+// Shell display names by path, see driveDisplayName() and cachedDisplayName().
+QMutex g_displayNameMutex;
+QHash<QString, QString> g_displayNames;
 
 QString suffixOf(const QString &name)
 {
@@ -102,11 +109,16 @@ QString offlineDriveDisplayName(const RememberedDrive &d)
 
 QString typeName(const QString &fileName, bool isDir)
 {
+    // Called from worker threads (folder listings) and from the GUI thread (renaming).
+    static QMutex mutex;
     static QHash<QString, QString> cache;
     const QString suffix = isDir ? QStringLiteral("<dir>") : suffixOf(fileName);
-    const auto it = cache.constFind(suffix);
-    if (it != cache.constEnd())
-        return *it;
+    {
+        const QMutexLocker lock(&mutex);
+        const auto it = cache.constFind(suffix);
+        if (it != cache.constEnd())
+            return *it;
+    }
 
     QString result;
 #ifdef Q_OS_WIN
@@ -127,6 +139,7 @@ QString typeName(const QString &fileName, bool isDir)
         else
             result = QCoreApplication::translate("DirectoryReader", "%1 File").arg(suffix.toUpper());
     }
+    const QMutexLocker lock(&mutex);
     cache.insert(suffix, result);
     return result;
 }
@@ -223,10 +236,12 @@ bool read(const QString &path, FileEntryList &out, QString *error, bool dirsOnly
 QString driveDisplayName(const QString &rootPath)
 {
 #ifdef Q_OS_WIN
-    static QHash<QString, QString> cache;
-    const auto it = cache.constFind(rootPath);
-    if (it != cache.constEnd())
-        return *it;
+    {
+        const QMutexLocker lock(&g_displayNameMutex);
+        const auto it = g_displayNames.constFind(rootPath);
+        if (it != g_displayNames.constEnd())
+            return *it;
+    }
     SHFILEINFOW sfi{};
     const QString native = PathUtil::toNative(rootPath);
     QString name;
@@ -234,13 +249,71 @@ QString driveDisplayName(const QString &rootPath)
         name = QString::fromWCharArray(sfi.szDisplayName);
     if (name.isEmpty())
         name = native;
-    cache.insert(rootPath, name);
+    const QMutexLocker lock(&g_displayNameMutex);
+    g_displayNames.insert(rootPath, name);
     return name;
 #else
     if (rootPath == QLatin1String("/"))
         return QCoreApplication::translate("DirectoryReader", "File system (/)");
     return rootPath;
 #endif
+}
+
+QString cachedDisplayName(const QString &path)
+{
+    {
+        const QMutexLocker lock(&g_displayNameMutex);
+        const auto it = g_displayNames.constFind(path);
+        if (it != g_displayNames.constEnd())
+            return *it;
+    }
+    if (PathUtil::isRoot(path))
+        return PathUtil::toNative(path);
+    const QString name = PathUtil::fileName(path);
+    return name.isEmpty() ? PathUtil::toNative(path) : name;
+}
+
+Listing load(const QString &path, quintptr parentWindow, bool restoreDrive)
+{
+    Listing result;
+    if (!path.isEmpty() && !QFileInfo(path).isDir()) {
+        // Remembered network drive that is not connected (yet): connect like Explorer does.
+        const QString root = path.left(3); // "Z:/"
+        if (restoreDrive && root.size() == 3 && root.at(1) == QLatin1Char(':') && PathUtil::isRoot(root))
+            result.driveRestored = restoreNetworkDrive(root, parentWindow);
+        if (!result.driveRestored || !QFileInfo(path).isDir()) {
+            result.notFound = true;
+            return result;
+        }
+    }
+    result.ok = read(path, result.entries, &result.error);
+    return result;
+}
+
+QStringList subfolderNames(const QString &path, bool showHidden, bool showSystem, bool *ok)
+{
+    FileEntryList list;
+    const bool readOk = read(path, list, nullptr, true);
+    if (ok)
+        *ok = readOk;
+    QStringList names;
+    names.reserve(list.size());
+    for (const FileEntry &e : std::as_const(list)) {
+        if (!e.isDir)
+            continue;
+        if (e.isHidden() && !showHidden)
+            continue;
+        if (e.isSystem() && !showSystem)
+            continue;
+        names << e.name;
+    }
+    QCollator collator;
+    collator.setNumericMode(true);
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    std::sort(names.begin(), names.end(), [&](const QString &a, const QString &b) {
+        return collator.compare(a, b) < 0;
+    });
+    return names;
 }
 
 FileEntryList drives()

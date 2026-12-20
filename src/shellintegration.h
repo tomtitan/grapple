@@ -69,7 +69,9 @@ ContextMenuResult showBackgroundMenu(QWidget *owner, const QString &folder, cons
 bool handleNativeMenuMessage(void *message, qintptr *result);
 
 // Opens a file with its associated application. Returns false and sets 'error' on failure.
-bool openFile(QWidget *owner, const QString &path, QString *error = nullptr);
+// 'parentWindow' is the native handle of the owner window. Blocking (the shell reads from the
+// file); may be called from a worker thread.
+bool openFile(quintptr parentWindow, const QString &path, QString *error = nullptr);
 
 // Deletes items. toRecycleBin = true moves them to the recycle bin, otherwise they are removed permanently.
 bool deleteItems(QWidget *owner, const QStringList &paths, bool toRecycleBin);

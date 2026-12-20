@@ -7,10 +7,12 @@
 
 class NavigationModel;
 class QToolButton;
+class StatusOverlay;
 class QTreeView;
 
 // Left pane: a collapsible "Quick access" list on top (height fits its content, so it is
-// reachable without scrolling) and the "This PC" tree below. Both views share one
+// reachable without scrolling) and the "This PC" tree below. While the favorites are being
+// read, the list shows a "Loading…" hint; if there are none, it says so. Both views share one
 // NavigationModel; the favorites view shows the children of the favorites section as a
 // flat list, the tree view hides the favorites section.
 class NavigationPane : public QWidget
@@ -50,6 +52,7 @@ private:
     QToolButton *m_header = nullptr;
     QTreeView *m_favView = nullptr;
     QTreeView *m_treeView = nullptr;
+    StatusOverlay *m_favOverlay = nullptr;
     int m_restoredHeight = -1;
     int m_contentHeight = 0;
     int m_rowHeight = 0;

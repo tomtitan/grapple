@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 #include "foldermodel.h"
+#include "async.h"
 #include "directoryreader.h"
+#include "iconloader.h"
 #include "pathutil.h"
 #include "shellintegration.h"
 #include "thumbnailprovider.h"
@@ -94,6 +96,12 @@ FolderModel::FolderModel(ThumbnailProvider *thumbnails, QObject *parent)
     m_collator.setNumericMode(true);
     m_collator.setCaseSensitivity(Qt::CaseInsensitive);
     connect(m_thumbnails, &ThumbnailProvider::thumbnailReady, this, &FolderModel::onThumbnailReady);
+
+    m_icons = new IconCache(this);
+    connect(m_icons, &IconCache::iconsChanged, this, &FolderModel::emitDecorationChanged);
+    m_folderIcon = m_iconProvider.icon(QFileIconProvider::Folder);
+    m_fileIcon = m_iconProvider.icon(QFileIconProvider::File);
+    m_driveIcon = m_iconProvider.icon(QFileIconProvider::Drive);
 }
 
 QString FolderModel::lookupKey(const QString &path)
@@ -127,25 +135,94 @@ QString FolderModel::formatSize(qint64 bytes)
     return tr("%1 KB").arg(QLocale().toString(kb));
 }
 
-bool FolderModel::setDirectory(const QString &path, QString *error)
+void FolderModel::setDirectory(const QString &path)
 {
-    FileEntryList entries;
-    if (!DirectoryReader::read(path, entries, error))
+    m_thumbnails->cancelPending();
+    m_icons->cancelPending();
+    discardPendingReload();
+    beginResetModel();
+    m_directory = path;
+    m_all.clear();
+    rebuild();
+    endResetModel();
+    m_loadNotFound = false;
+    m_loadError.clear();
+    m_state = State::Loading;
+    Q_EMIT structureChanged();
+    Q_EMIT stateChanged();
+    startLoading(false);
+}
+
+void FolderModel::reload()
+{
+    switch (m_state) {
+    case State::Idle:
+    case State::Loading: // the read in progress delivers the current content anyway
+        break;
+    case State::Failed:
+        setDirectory(m_directory); // try again
+        break;
+    case State::Ready:
+        startLoading(true);
+        break;
+    }
+}
+
+void FolderModel::startLoading(bool isReload)
+{
+    const quint64 request = ++m_request;
+    const QString path = m_directory;
+    // A refresh in the background never asks for the credentials of a network drive.
+    const bool restoreDrive = !isReload;
+    const quintptr window = (restoreDrive && m_owner) ? quintptr(m_owner->window()->winId()) : 0;
+
+    Async::run(this, [path, window, restoreDrive]() { return DirectoryReader::load(path, window, restoreDrive); },
+               [this, request, path, isReload](DirectoryReader::Listing &r) {
+        if (request != m_request)
+            return; // another folder or a newer read has been requested meanwhile
+        if (isReload) {
+            if (!r.ok) {
+                Q_EMIT reloadFailed();
+                return;
+            }
+            m_pendingReload = std::move(r.entries);
+            m_hasPendingReload = true;
+            Q_EMIT reloadReady();
+            return;
+        }
+        m_loadNotFound = r.notFound;
+        m_loadError = r.error;
+        m_state = r.ok ? State::Ready : State::Failed;
+        if (r.ok) {
+            beginResetModel();
+            m_all = std::move(r.entries);
+            rebuild();
+            endResetModel();
+            Q_EMIT structureChanged();
+        }
+        Q_EMIT stateChanged();
+        Q_EMIT loadFinished(path, r.ok, r.driveRestored);
+    });
+}
+
+bool FolderModel::applyPendingReload()
+{
+    if (!m_hasPendingReload)
         return false;
     beginResetModel();
-    if (!PathUtil::equals(path, m_directory))
-        m_thumbnails->cancelPending();
-    m_directory = path;
-    m_all = std::move(entries);
+    m_all = std::move(m_pendingReload);
+    m_pendingReload.clear();
+    m_hasPendingReload = false;
     rebuild();
     endResetModel();
     Q_EMIT structureChanged();
     return true;
 }
 
-bool FolderModel::reload(QString *error)
+void FolderModel::discardPendingReload()
 {
-    return setDirectory(m_directory, error);
+    m_pendingReload.clear();
+    m_hasPendingReload = false;
 }
 
 void FolderModel::setShowHidden(bool on)
@@ -195,6 +272,19 @@ void FolderModel::setThumbnailSize(int size)
     if (m_thumbnailSize == size)
         return;
     m_thumbnailSize = size;
+    emitDecorationChanged();
+}
+
+void FolderModel::setIconSize(int size)
+{
+    if (m_iconSize == size)
+        return;
+    m_iconSize = size;
+    emitDecorationChanged();
+}
+
+void FolderModel::emitDecorationChanged()
+{
     if (rowCount() > 0) {
         // Only decorations change.
         if (isGrouped()) {
@@ -447,35 +537,21 @@ QIcon FolderModel::iconFor(const FileEntry &e) const
         QStringLiteral("cur"), QStringLiteral("ani"), QStringLiteral("msc"), QStringLiteral("scr"),
         QStringLiteral("cpl"), QStringLiteral("appref-ms"), QStringLiteral("website")};
 
-    QString key;
+    // Icons that depend on the item itself are fetched from the shell in a worker thread
+    // (see IconCache); until they arrive a generic icon is shown.
     if (e.isDrive) {
-        key = (e.isOffline ? QStringLiteral("offline:") : QStringLiteral("drive:")) + e.path;
-    } else if (e.isDir) {
+        if (e.isOffline)
+            return ShellIntegration::disconnectedDriveIcon(); // never probe it: that may block
+        return m_icons->icon(QStringLiteral("drive:") + e.path, e.path, m_iconSize, m_driveIcon);
+    }
+    if (e.isDir) {
         // Folders customized via desktop.ini carry the read-only or system attribute.
         if (e.attributes & (FileEntry::ReadOnly | FileEntry::System))
-            key = QStringLiteral("dir:") + e.path;
-        else
-            key = QStringLiteral("<dir>");
-    } else if (perFile.contains(e.suffix)) {
-        key = QStringLiteral("file:") + e.path;
-    } else {
-        key = QStringLiteral(".") + e.suffix;
+            return m_icons->icon(QStringLiteral("dir:") + e.path, e.path, m_iconSize, m_folderIcon);
+        return m_folderIcon;
     }
-    auto it = m_iconCache.constFind(key);
-    if (it != m_iconCache.constEnd())
-        return *it;
-
-    QIcon icon;
-    if (key == QLatin1String("<dir>"))
-        icon = m_iconProvider.icon(QFileIconProvider::Folder);
-    else if (e.isOffline)
-        icon = ShellIntegration::disconnectedDriveIcon();
-    else
-        icon = m_iconProvider.icon(QFileInfo(e.path));
-    if (icon.isNull())
-        icon = m_iconProvider.icon(e.isDir ? QFileIconProvider::Folder : QFileIconProvider::File);
-    m_iconCache.insert(key, icon);
-    return icon;
+    const QString key = perFile.contains(e.suffix) ? QStringLiteral("file:") + e.path : QStringLiteral(".") + e.suffix;
+    return m_icons->icon(key, e.path, m_iconSize, m_fileIcon);
 }
 
 void FolderModel::onThumbnailReady(const QString &path)
@@ -634,7 +710,7 @@ QVariant FolderModel::headerData(int section, Qt::Orientation orientation, int r
 Qt::ItemFlags FolderModel::flags(const QModelIndex &index) const
 {
     if (!index.isValid())
-        return m_directory.isEmpty() ? Qt::NoItemFlags : Qt::ItemIsDropEnabled;
+        return (m_directory.isEmpty() || m_state == State::Failed) ? Qt::NoItemFlags : Qt::ItemIsDropEnabled;
     if (isGrouped() && index.internalId() == 0)
         return Qt::ItemIsEnabled;
     const FileEntry *e = entry(index);

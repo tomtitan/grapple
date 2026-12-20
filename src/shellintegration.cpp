@@ -650,7 +650,7 @@ bool handleNativeMenuMessage(void *message, qintptr *result)
 #endif
 }
 
-bool openFile(QWidget *owner, const QString &path, QString *error)
+bool openFile(quintptr parentWindow, const QString &path, QString *error)
 {
     // Only existing files given by an absolute path: ShellExecuteEx would otherwise search the
     // working directory and PATH, or hand URLs and protocols ("ms-settings:", "http:") to
@@ -666,8 +666,10 @@ bool openFile(QWidget *owner, const QString &path, QString *error)
     const std::wstring dir = toW(PathUtil::parentOf(path));
     SHELLEXECUTEINFOW sei{};
     sei.cbSize = sizeof(sei);
-    sei.fMask = SEE_MASK_INVOKEIDLIST | SEE_MASK_FLAG_NO_UI;
-    sei.hwnd = hwndOf(owner);
+    // SEE_MASK_NOASYNC: the calling worker thread ends right afterwards and has no message loop.
+    sei.fMask = SEE_MASK_INVOKEIDLIST | SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
+    const HWND owner = reinterpret_cast<HWND>(parentWindow);
+    sei.hwnd = owner;
     sei.lpFile = file.c_str();
     sei.lpDirectory = dir.empty() ? nullptr : dir.c_str();
     sei.nShow = SW_SHOWNORMAL;
@@ -679,7 +681,7 @@ bool openFile(QWidget *owner, const QString &path, QString *error)
         OPENASINFO oai{};
         oai.pcszFile = file.c_str();
         oai.oaifInFlags = OAIF_ALLOW_REGISTRATION | OAIF_REGISTER_EXT | OAIF_EXEC;
-        if (SUCCEEDED(SHOpenWithDialog(hwndOf(owner), &oai)))
+        if (SUCCEEDED(SHOpenWithDialog(owner, &oai)))
             return true;
     }
     if (err == ERROR_CANCELLED)
@@ -694,7 +696,7 @@ bool openFile(QWidget *owner, const QString &path, QString *error)
     }
     return false;
 #else
-    Q_UNUSED(owner)
+    Q_UNUSED(parentWindow)
     if (QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
         return true;
     if (error)

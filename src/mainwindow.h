@@ -12,22 +12,22 @@
 class AddressBar;
 class DetailsView;
 class FolderModel;
+class FolderWatcher;
 class ItemsView;
 class NavigationModel;
 class NavigationPane;
 class QAbstractItemView;
 class QAction;
 class QActionGroup;
-class QFileSystemWatcher;
 class QLabel;
 class QMenu;
 class QSlider;
 class QSplitter;
 class QStackedWidget;
-class QThread;
 class QTimer;
 class QToolButton;
 class QTreeView;
+class StatusOverlay;
 class ThumbnailProvider;
 struct FileEntry;
 
@@ -65,8 +65,17 @@ private:
     void saveSettings();
 
     // Navigation
-    bool navigateTo(const QString &path, History history = History::Push, bool fromTree = false,
-                    const QString &selectAfter = QString());
+    // Switches to 'path' at once; the content follows when the folder has been read in a
+    // worker thread (onLoadFinished()). If it cannot be read, the view shows the reason, or,
+    // if 'fallbacks' are given, the first of them that can be read is shown instead.
+    void navigateTo(const QString &path, History history = History::Push, bool fromTree = false,
+                    const QString &selectAfter = QString(), const QStringList &fallbacks = QStringList());
+    void onLoadFinished(const QString &path, bool ok, bool driveRestored);
+    void onReloadReady();
+    void onReloadFailed();
+    void applyPendingSelection();
+    void revealContent();
+    void updateTitle();
     void navigateFromAddressBar(const QString &text);
     void goBack();
     void goForward();
@@ -74,7 +83,7 @@ private:
     void syncTree();
     void syncFavorites();
     void updateNavigationActions();
-    void updateWatcher();
+    void launchFile(const QString &path);
     bool suspendWatcherFor(const QStringList &paths);
     void reloadCurrent();
     void loadFavorites();
@@ -90,6 +99,7 @@ private:
     QList<const FileEntry *> selectedEntries() const;
     void restoreSelection(const QStringList &paths, const QString &current);
     void updateStatus();
+    void updateOverlays();
     void updateSortGroupActions();
     void setSort(int column, Qt::SortOrder order);
     void setGroupColumn(int column);
@@ -157,10 +167,13 @@ private:
     QToolButton *m_btnDetails = nullptr;
     QToolButton *m_btnIcons = nullptr;
 
-    QFileSystemWatcher *m_watcher = nullptr;
+    StatusOverlay *m_detailsOverlay = nullptr; // "Loading…", "This folder is empty." or an error
+    StatusOverlay *m_itemsOverlay = nullptr;
+
+    FolderWatcher *m_watcher = nullptr;
     QTimer *m_reloadTimer = nullptr;
     QTimer *m_treeNavTimer = nullptr;
-    QPointer<QThread> m_favoritesThread;
+    QTimer *m_revealTimer = nullptr; // see navigateTo()
 
     // State
     QString m_current;
@@ -170,6 +183,12 @@ private:
     int m_iconSize = 96;
     bool m_syncingTree = false;
     bool m_hasLocation = false;
+    bool m_treeSyncPending = false;  // the tree is still loading nodes on the way to m_current
+    bool m_favoritesLoading = false;
+    bool m_refreshTreeOnLoad = false;
+    QStringList m_fallbacks;         // locations to try if m_current cannot be read
+    QString m_pendingSelect;         // item to select once it shows up in the model
+    bool m_pendingEdit = false;      // ... and to rename (new folder)
 
     // Actions
     QAction *m_actBack = nullptr;
