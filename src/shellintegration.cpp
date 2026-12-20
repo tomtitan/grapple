@@ -9,9 +9,12 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
+#include <QFileIconProvider>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QHash>
+#include <QImage>
+#include <QPixmap>
 #include <QLocale>
 #include <QMessageBox>
 #include <QMutex>
@@ -900,6 +903,29 @@ QStringList clipboardFiles(bool *cut)
         *cut = (value & 2u) && !(value & 1u);
     }
     return paths;
+}
+
+QIcon disconnectedDriveIcon()
+{
+    static QIcon icon;
+    if (!icon.isNull())
+        return icon;
+#ifdef Q_OS_WIN
+    // Stock icon of a disconnected network drive (drive with red cross, as in Explorer).
+    for (const UINT size : {UINT(SHGSI_SMALLICON), UINT(SHGSI_LARGEICON)}) {
+        SHSTOCKICONINFO sii{};
+        sii.cbSize = sizeof(sii);
+        if (FAILED(SHGetStockIconInfo(SIID_DRIVENETDISABLED, SHGSI_ICON | size, &sii)) || !sii.hIcon)
+            continue;
+        const QImage image = QImage::fromHICON(sii.hIcon);
+        DestroyIcon(sii.hIcon);
+        if (!image.isNull())
+            icon.addPixmap(QPixmap::fromImage(image));
+    }
+#endif
+    if (icon.isNull())
+        icon = QFileIconProvider().icon(QFileIconProvider::Network);
+    return icon;
 }
 
 } // namespace ShellIntegration

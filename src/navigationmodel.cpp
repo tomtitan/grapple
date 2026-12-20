@@ -6,6 +6,7 @@
 #include "foldermodel.h"
 #include "icons.h"
 #include "pathutil.h"
+#include "shellintegration.h"
 
 #include <QFileInfo>
 #include <QMimeData>
@@ -79,7 +80,7 @@ void NavigationModel::buildDrives()
         n->path = d.path;
         n->label = d.displayName;
         // Do not probe a disconnected network drive: it may block until a timeout.
-        n->icon = d.isOffline ? m_iconProvider.icon(QFileIconProvider::Network)
+        n->icon = d.isOffline ? ShellIntegration::disconnectedDriveIcon()
                               : m_iconProvider.icon(QFileInfo(d.path));
         if (n->icon.isNull())
             n->icon = m_iconProvider.icon(QFileIconProvider::Drive);

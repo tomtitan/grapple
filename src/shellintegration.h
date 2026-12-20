@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QIcon>
 #include <QList>
 #include <QPoint>
 #include <QString>
@@ -91,5 +92,8 @@ void setClipboardFiles(const QStringList &paths, bool cut);
 
 // Reads files from the clipboard. 'cut' tells whether they were cut (move) or copied.
 QStringList clipboardFiles(bool *cut);
+
+// Icon of a remembered network drive that is not connected (as shown by Explorer).
+QIcon disconnectedDriveIcon();
 
 } // namespace ShellIntegration

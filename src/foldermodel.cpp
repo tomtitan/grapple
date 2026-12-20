@@ -469,7 +469,7 @@ QIcon FolderModel::iconFor(const FileEntry &e) const
     if (key == QLatin1String("<dir>"))
         icon = m_iconProvider.icon(QFileIconProvider::Folder);
     else if (e.isOffline)
-        icon = m_iconProvider.icon(QFileIconProvider::Network);
+        icon = ShellIntegration::disconnectedDriveIcon();
     else
         icon = m_iconProvider.icon(QFileInfo(e.path));
     if (icon.isNull())
