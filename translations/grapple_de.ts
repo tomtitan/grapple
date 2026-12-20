@@ -241,277 +241,282 @@ Das Element wird möglicherweise gerade verwendet oder Sie haben keine Berechtig
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../src/mainwindow.cpp" line="102"/>
-        <location filename="../src/mainwindow.cpp" line="676"/>
+        <location filename="../src/mainwindow.cpp" line="103"/>
+        <location filename="../src/mainwindow.cpp" line="692"/>
         <source>This PC</source>
         <translation>Dieser PC</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="181"/>
+        <location filename="../src/mainwindow.cpp" line="182"/>
         <source>&amp;Back</source>
         <translation>&amp;Zurück</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="185"/>
+        <location filename="../src/mainwindow.cpp" line="186"/>
         <source>&amp;Forward</source>
         <translation>&amp;Vorwärts</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="189"/>
+        <location filename="../src/mainwindow.cpp" line="190"/>
         <source>&amp;Up</source>
         <translation>&amp;Nach oben</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="193"/>
+        <location filename="../src/mainwindow.cpp" line="194"/>
         <source>&amp;Refresh</source>
         <translation>A&amp;ktualisieren</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="202"/>
+        <location filename="../src/mainwindow.cpp" line="203"/>
         <source>&amp;This PC</source>
         <translation>&amp;Dieser PC</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="205"/>
+        <location filename="../src/mainwindow.cpp" line="206"/>
         <source>&amp;Address bar</source>
         <translation>&amp;Adressleiste</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="209"/>
+        <location filename="../src/mainwindow.cpp" line="210"/>
         <source>New &amp;window</source>
         <translation>Neues &amp;Fenster</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="213"/>
+        <location filename="../src/mainwindow.cpp" line="214"/>
         <source>New &amp;folder</source>
         <translation>Neuer &amp;Ordner</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="217"/>
-        <location filename="../src/mainwindow.cpp" line="1390"/>
-        <location filename="../src/mainwindow.cpp" line="1401"/>
+        <location filename="../src/mainwindow.cpp" line="218"/>
+        <location filename="../src/mainwindow.cpp" line="1406"/>
+        <location filename="../src/mainwindow.cpp" line="1417"/>
         <source>&amp;Open</source>
         <translation>Ö&amp;ffnen</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="220"/>
-        <location filename="../src/mainwindow.cpp" line="1404"/>
+        <location filename="../src/mainwindow.cpp" line="221"/>
+        <location filename="../src/mainwindow.cpp" line="1420"/>
         <source>P&amp;roperties</source>
         <translation>&amp;Eigenschaften</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="224"/>
+        <location filename="../src/mainwindow.cpp" line="225"/>
         <source>&amp;Delete (Recycle Bin)</source>
         <translation>&amp;Löschen (Papierkorb)</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="228"/>
+        <location filename="../src/mainwindow.cpp" line="229"/>
         <source>Delete &amp;permanently</source>
         <translation>&amp;Endgültig löschen</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="232"/>
+        <location filename="../src/mainwindow.cpp" line="233"/>
         <source>Rena&amp;me</source>
         <translation>&amp;Umbenennen</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="236"/>
+        <location filename="../src/mainwindow.cpp" line="237"/>
         <source>&amp;Close</source>
         <translation>&amp;Schließen</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="240"/>
+        <location filename="../src/mainwindow.cpp" line="241"/>
         <source>Cu&amp;t</source>
         <translation>&amp;Ausschneiden</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="244"/>
+        <location filename="../src/mainwindow.cpp" line="245"/>
         <source>&amp;Copy</source>
         <translation>&amp;Kopieren</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="248"/>
+        <location filename="../src/mainwindow.cpp" line="249"/>
         <source>&amp;Paste</source>
         <translation>E&amp;infügen</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="252"/>
+        <location filename="../src/mainwindow.cpp" line="253"/>
         <source>Select &amp;all</source>
         <translation>Alles a&amp;uswählen</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="256"/>
+        <location filename="../src/mainwindow.cpp" line="257"/>
         <source>&amp;Invert selection</source>
         <translation>Auswahl &amp;umkehren</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="259"/>
+        <location filename="../src/mainwindow.cpp" line="260"/>
         <source>Copy as pat&amp;h</source>
         <translation>Als &amp;Pfad kopieren</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="265"/>
-        <location filename="../src/mainwindow.cpp" line="1447"/>
+        <location filename="../src/mainwindow.cpp" line="266"/>
+        <location filename="../src/mainwindow.cpp" line="1463"/>
         <source>&amp;List</source>
         <translation>&amp;Liste</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="267"/>
-        <location filename="../src/mainwindow.cpp" line="1448"/>
+        <location filename="../src/mainwindow.cpp" line="268"/>
+        <location filename="../src/mainwindow.cpp" line="1464"/>
         <source>&amp;Details</source>
         <translation>&amp;Details</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="269"/>
-        <location filename="../src/mainwindow.cpp" line="1446"/>
+        <location filename="../src/mainwindow.cpp" line="270"/>
+        <location filename="../src/mainwindow.cpp" line="1462"/>
         <source>&amp;Icons</source>
         <translation>&amp;Symbole</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="277"/>
+        <location filename="../src/mainwindow.cpp" line="278"/>
         <source>&amp;Hidden items</source>
         <translation>&amp;Ausgeblendete Elemente</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="282"/>
+        <location filename="../src/mainwindow.cpp" line="283"/>
         <source>Protected system &amp;files</source>
         <translation>&amp;Geschützte Systemdateien</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="286"/>
+        <location filename="../src/mainwindow.cpp" line="287"/>
         <source>&amp;Navigation pane</source>
         <translation>&amp;Navigationsbereich</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="290"/>
+        <location filename="../src/mainwindow.cpp" line="291"/>
         <source>&amp;Reload Quick access</source>
         <translation>Schnellzugriff &amp;neu laden</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="302"/>
-        <location filename="../src/mainwindow.cpp" line="1454"/>
+        <location filename="../src/mainwindow.cpp" line="309"/>
+        <location filename="../src/mainwindow.cpp" line="1470"/>
         <source>&amp;Ascending</source>
         <translation>&amp;Aufsteigend</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="303"/>
-        <location filename="../src/mainwindow.cpp" line="1455"/>
+        <location filename="../src/mainwindow.cpp" line="310"/>
+        <location filename="../src/mainwindow.cpp" line="1471"/>
         <source>&amp;Descending</source>
         <translation>A&amp;bsteigend</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="308"/>
-        <location filename="../src/mainwindow.cpp" line="1457"/>
+        <location filename="../src/mainwindow.cpp" line="315"/>
+        <location filename="../src/mainwindow.cpp" line="1473"/>
         <source>&amp;Folders first</source>
         <translation>&amp;Ordner zuerst</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="315"/>
-        <location filename="../src/mainwindow.cpp" line="1459"/>
+        <location filename="../src/mainwindow.cpp" line="322"/>
+        <location filename="../src/mainwindow.cpp" line="1475"/>
         <source>(&amp;None)</source>
         <translation>(&amp;Keine)</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="407"/>
+        <location filename="../src/mainwindow.cpp" line="414"/>
         <source>Navigation</source>
         <translation>Navigation</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="426"/>
+        <location filename="../src/mainwindow.cpp" line="433"/>
         <source>&amp;File</source>
         <translation>&amp;Datei</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="439"/>
+        <location filename="../src/mainwindow.cpp" line="446"/>
         <source>&amp;Edit</source>
         <translation>&amp;Bearbeiten</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="449"/>
-        <location filename="../src/mainwindow.cpp" line="1471"/>
-        <location filename="../src/mainwindow.cpp" line="1528"/>
+        <location filename="../src/mainwindow.cpp" line="456"/>
+        <location filename="../src/mainwindow.cpp" line="1487"/>
+        <location filename="../src/mainwindow.cpp" line="1544"/>
         <source>&amp;View</source>
         <translation>&amp;Ansicht</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="453"/>
+        <location filename="../src/mainwindow.cpp" line="460"/>
         <source>Icon si&amp;ze</source>
         <translation>Symbol&amp;größe</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="455"/>
+        <location filename="../src/mainwindow.cpp" line="462"/>
         <source>&amp;Medium (48)</source>
         <translation>&amp;Mittel (48)</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="455"/>
+        <location filename="../src/mainwindow.cpp" line="462"/>
         <source>&amp;Large (96)</source>
         <translation>&amp;Groß (96)</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="456"/>
+        <location filename="../src/mainwindow.cpp" line="463"/>
         <source>&amp;Very large (160)</source>
         <translation>Sehr g&amp;roß (160)</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="456"/>
+        <location filename="../src/mainwindow.cpp" line="463"/>
         <source>&amp;Extra large (256)</source>
         <translation>&amp;Extra groß (256)</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="465"/>
-        <location filename="../src/mainwindow.cpp" line="1472"/>
+        <location filename="../src/mainwindow.cpp" line="472"/>
+        <location filename="../src/mainwindow.cpp" line="1488"/>
         <source>&amp;Sort by</source>
         <translation>&amp;Sortieren nach</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="473"/>
-        <location filename="../src/mainwindow.cpp" line="1463"/>
+        <location filename="../src/mainwindow.cpp" line="480"/>
+        <location filename="../src/mainwindow.cpp" line="1479"/>
         <source>&amp;Group by</source>
         <translation>&amp;Gruppieren nach</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="486"/>
+        <location filename="../src/mainwindow.cpp" line="493"/>
         <source>Lang&amp;uage</source>
         <translation>S&amp;prache</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="488"/>
+        <location filename="../src/mainwindow.cpp" line="495"/>
         <source>&amp;Go</source>
         <translation>&amp;Gehe zu</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="498"/>
+        <location filename="../src/mainwindow.cpp" line="508"/>
+        <source>&amp;Tools</source>
+        <translation>E&amp;xtras</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="514"/>
         <source>&amp;Help</source>
         <translation>&amp;Hilfe</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="499"/>
+        <location filename="../src/mainwindow.cpp" line="515"/>
         <source>&amp;Keyboard shortcuts</source>
         <translation>&amp;Tastenkürzel</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="501"/>
+        <location filename="../src/mainwindow.cpp" line="517"/>
         <source>&amp;About Grapple</source>
         <translation>Ü&amp;ber Grapple</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="502"/>
+        <location filename="../src/mainwindow.cpp" line="518"/>
         <source>About &amp;Qt</source>
         <translation>Über &amp;Qt</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="503"/>
+        <location filename="../src/mainwindow.cpp" line="519"/>
         <source>Third-party &amp;licenses</source>
         <translation>&amp;Lizenzen von Drittanbietern</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="519"/>
+        <location filename="../src/mainwindow.cpp" line="535"/>
         <source>Icon size (Ctrl+Mouse wheel)</source>
         <translation>Symbolgröße (Strg+Mausrad)</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="641"/>
+        <location filename="../src/mainwindow.cpp" line="657"/>
         <source>&quot;%1&quot; is not available.
 
 The folder does not exist or the drive is not ready.</source>
@@ -520,7 +525,7 @@ The folder does not exist or the drive is not ready.</source>
 Der Ordner existiert nicht oder das Laufwerk ist nicht bereit.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="648"/>
+        <location filename="../src/mainwindow.cpp" line="664"/>
         <source>&quot;%1&quot; is not accessible.
 
 %2</source>
@@ -529,12 +534,12 @@ Der Ordner existiert nicht oder das Laufwerk ist nicht bereit.</translation>
 %2</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="720"/>
+        <location filename="../src/mainwindow.cpp" line="736"/>
         <source>&quot;%1&quot; was not found. Check the spelling and try again.</source>
         <translation>&quot;%1&quot; wurde nicht gefunden. Überprüfen Sie die Schreibweise, und wiederholen Sie den Vorgang.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../src/mainwindow.cpp" line="1053"/>
+        <location filename="../src/mainwindow.cpp" line="1069"/>
         <source>%n item(s)</source>
         <translation>
             <numerusform>%n Element</numerusform>
@@ -542,7 +547,7 @@ Der Ordner existiert nicht oder das Laufwerk ist nicht bereit.</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../src/mainwindow.cpp" line="1067"/>
+        <location filename="../src/mainwindow.cpp" line="1083"/>
         <source>%n item(s) selected</source>
         <translation>
             <numerusform>%n Element ausgewählt</numerusform>
@@ -550,7 +555,7 @@ Der Ordner existiert nicht oder das Laufwerk ist nicht bereit.</translation>
         </translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1203"/>
+        <location filename="../src/mainwindow.cpp" line="1219"/>
         <source>&quot;%1&quot; could not be opened.
 
 %2</source>
@@ -559,180 +564,238 @@ Der Ordner existiert nicht oder das Laufwerk ist nicht bereit.</translation>
 %2</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1272"/>
-        <location filename="../src/mainwindow.cpp" line="1613"/>
+        <location filename="../src/mainwindow.cpp" line="1288"/>
+        <location filename="../src/mainwindow.cpp" line="1629"/>
         <source>New folder</source>
         <translation>Neuer Ordner</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1278"/>
+        <location filename="../src/mainwindow.cpp" line="1294"/>
         <source>The folder could not be created.
 You may not have permission to write to &quot;%1&quot;.</source>
         <translation>Der Ordner konnte nicht erstellt werden.
 Sie haben möglicherweise keine Schreibberechtigung für &quot;%1&quot;.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1402"/>
+        <location filename="../src/mainwindow.cpp" line="1418"/>
         <source>Open in new &amp;window</source>
         <translation>In neuem &amp;Fenster öffnen</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1601"/>
+        <location filename="../src/mainwindow.cpp" line="1617"/>
         <source>Double-click</source>
         <translation>Doppelklick</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1601"/>
+        <location filename="../src/mainwindow.cpp" line="1617"/>
         <source>Open, or go to folder</source>
         <translation>Öffnen bzw. in Ordner wechseln</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1602"/>
+        <location filename="../src/mainwindow.cpp" line="1618"/>
         <source>Back</source>
         <translation>Zurück</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1603"/>
+        <location filename="../src/mainwindow.cpp" line="1619"/>
         <source>Forward</source>
         <translation>Vorwärts</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1604"/>
+        <location filename="../src/mainwindow.cpp" line="1620"/>
         <source>Parent folder</source>
         <translation>Übergeordneter Ordner</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1605"/>
+        <location filename="../src/mainwindow.cpp" line="1621"/>
         <source>Edit address bar</source>
         <translation>Adressleiste bearbeiten</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1606"/>
+        <location filename="../src/mainwindow.cpp" line="1622"/>
         <source>Refresh</source>
         <translation>Aktualisieren</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1607"/>
+        <location filename="../src/mainwindow.cpp" line="1623"/>
         <source>Rename</source>
         <translation>Umbenennen</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1608"/>
+        <location filename="../src/mainwindow.cpp" line="1624"/>
         <source>Move to Recycle Bin</source>
         <translation>In den Papierkorb verschieben</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1609"/>
+        <location filename="../src/mainwindow.cpp" line="1625"/>
         <source>Delete permanently (bypassing the Recycle Bin)</source>
         <translation>Endgültig löschen (ohne Papierkorb)</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1610"/>
+        <location filename="../src/mainwindow.cpp" line="1626"/>
         <source>Cut / Copy / Paste</source>
         <translation>Ausschneiden / Kopieren / Einfügen</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1611"/>
+        <location filename="../src/mainwindow.cpp" line="1627"/>
         <source>Copy as path</source>
         <translation>Als Pfad kopieren</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1612"/>
+        <location filename="../src/mainwindow.cpp" line="1628"/>
         <source>Select all</source>
         <translation>Alles auswählen</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1614"/>
+        <location filename="../src/mainwindow.cpp" line="1630"/>
         <source>New window</source>
         <translation>Neues Fenster</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1615"/>
+        <location filename="../src/mainwindow.cpp" line="1631"/>
         <source>Close window</source>
         <translation>Fenster schließen</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1616"/>
+        <location filename="../src/mainwindow.cpp" line="1632"/>
         <source>Properties</source>
         <translation>Eigenschaften</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1618"/>
+        <location filename="../src/mainwindow.cpp" line="1634"/>
         <source>List / Details / Icons view</source>
         <translation>Ansicht Liste / Details / Symbole</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1619"/>
+        <location filename="../src/mainwindow.cpp" line="1635"/>
         <source>Ctrl+Mouse wheel</source>
         <translation>Strg+Mausrad</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1619"/>
+        <location filename="../src/mainwindow.cpp" line="1635"/>
         <source>Change icon size (Icons view)</source>
         <translation>Symbolgröße ändern (Ansicht Symbole)</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1620"/>
+        <location filename="../src/mainwindow.cpp" line="1636"/>
         <source>Show/hide hidden items</source>
         <translation>Ausgeblendete Elemente ein/aus</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1621"/>
+        <location filename="../src/mainwindow.cpp" line="1637"/>
         <source>Mouse buttons 4/5</source>
         <translation>Maustasten 4/5</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1621"/>
+        <location filename="../src/mainwindow.cpp" line="1637"/>
         <source>Back / Forward</source>
         <translation>Zurück / Vorwärts</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1628"/>
+        <location filename="../src/mainwindow.cpp" line="1644"/>
         <source>Keyboard shortcuts</source>
         <translation>Tastenkürzel</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1633"/>
+        <location filename="../src/mainwindow.cpp" line="1649"/>
         <source>About Grapple</source>
         <translation>Über Grapple</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1643"/>
+        <location filename="../src/mainwindow.cpp" line="1659"/>
         <source>A lean file manager in the style of Windows Explorer.</source>
         <translation>Ein schlanker Dateimanager im Stil des Windows Explorers.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1644"/>
+        <location filename="../src/mainwindow.cpp" line="1660"/>
         <source>Project page and bug reports:</source>
         <translation>Projektseite und Fehlermeldungen:</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1645"/>
+        <location filename="../src/mainwindow.cpp" line="1661"/>
         <source>Built with Qt&lt;sup&gt;®&lt;/sup&gt; %1.</source>
         <translation>Erstellt mit Qt&lt;sup&gt;®&lt;/sup&gt; %1.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1646"/>
+        <location filename="../src/mainwindow.cpp" line="1662"/>
         <source>Released under the MIT License.</source>
         <translation>Veröffentlicht unter der MIT-Lizenz.</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1647"/>
+        <location filename="../src/mainwindow.cpp" line="1663"/>
         <source>Qt is used under the GNU LGPL v3 (see “Help › About Qt”).</source>
         <translation>Qt wird unter der GNU LGPL v3 genutzt (siehe „Hilfe › Über Qt“).</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1648"/>
+        <location filename="../src/mainwindow.cpp" line="1664"/>
         <source>Icons: Fluent UI System Icons, © Microsoft Corporation, MIT License (see “Help › Third-party licenses”).</source>
         <translation>Symbole: Fluent UI System Icons, © Microsoft Corporation, MIT-Lizenz (siehe „Hilfe › Lizenzen von Drittanbietern“).</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1661"/>
+        <location filename="../src/mainwindow.cpp" line="1677"/>
         <source>Third-party licenses</source>
         <translation>Lizenzen von Drittanbietern</translation>
     </message>
     <message>
-        <location filename="../src/mainwindow.cpp" line="1693"/>
+        <location filename="../src/mainwindow.cpp" line="1696"/>
+        <source>Remove from &amp;Start menu</source>
+        <translation>Aus dem &amp;Startmenü entfernen</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="1696"/>
+        <source>Add to &amp;Start menu</source>
+        <translation>Zum &amp;Startmenü hinzufügen</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="1700"/>
+        <source>Un&amp;pin from taskbar</source>
+        <translation>Von Taskleiste &amp;lösen</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="1700"/>
+        <source>&amp;Pin to taskbar</source>
+        <translation>&amp;An Taskleiste anheften</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="1709"/>
+        <source>Grapple could not be added to the Start menu.</source>
+        <translation>Grapple konnte nicht zum Startmenü hinzugefügt werden.</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="1710"/>
+        <source>Grapple could not be removed from the Start menu.</source>
+        <translation>Grapple konnte nicht aus dem Startmenü entfernt werden.</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="1720"/>
+        <source>Grapple could not be unpinned from the taskbar.
+
+Right-click the Grapple button on the taskbar and choose &quot;Unpin from taskbar&quot;.</source>
+        <translation>Grapple konnte nicht von der Taskleiste gelöst werden.
+
+Klicken Sie mit der rechten Maustaste auf die Schaltfläche von Grapple in der Taskleiste und wählen Sie &quot;Von Taskleiste lösen&quot;.</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="1736"/>
+        <source>Right-click the Grapple button on the taskbar and choose &quot;Pin to taskbar&quot;.</source>
+        <translation>Klicken Sie mit der rechten Maustaste auf die Schaltfläche von Grapple in der Taskleiste und wählen Sie &quot;An Taskleiste anheften&quot;.</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="1739"/>
+        <source>Windows does not let Grapple pin itself to the taskbar at the moment. If Grapple has just been added to the Start menu, wait a few seconds and try again.</source>
+        <translation>Windows erlaubt Grapple derzeit nicht, sich selbst an die Taskleiste anzuheften. Wurde Grapple gerade erst zum Startmenü hinzugefügt, warten Sie einige Sekunden und versuchen Sie es erneut.</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="1741"/>
+        <source>Windows only lets Grapple pin itself to the taskbar if it has an entry in the Start menu. Choose &quot;Add to Start menu&quot; in the Tools menu and try again.
+
+Alternatively: %1</source>
+        <translation>Windows erlaubt Grapple das Anheften an die Taskleiste nur mit einem Eintrag im Startmenü. Wählen Sie im Menü Extras &quot;Zum Startmenü hinzufügen&quot; und versuchen Sie es erneut.
+
+Alternativ: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/mainwindow.cpp" line="1768"/>
         <source>&amp;Automatic (%1)</source>
         <translation>&amp;Automatisch (%1)</translation>
     </message>
@@ -740,12 +803,12 @@ Sie haben möglicherweise keine Schreibberechtigung für &quot;%1&quot;.</transl
 <context>
     <name>NavigationModel</name>
     <message>
-        <location filename="../src/navigationmodel.cpp" line="99"/>
+        <location filename="../src/navigationmodel.cpp" line="100"/>
         <source>Quick access</source>
         <translation>Schnellzugriff</translation>
     </message>
     <message>
-        <location filename="../src/navigationmodel.cpp" line="107"/>
+        <location filename="../src/navigationmodel.cpp" line="108"/>
         <source>This PC</source>
         <translation>Dieser PC</translation>
     </message>
@@ -766,22 +829,22 @@ Sie haben möglicherweise keine Schreibberechtigung für &quot;%1&quot;.</transl
 <context>
     <name>ShellIntegration</name>
     <message>
-        <location filename="../src/shellintegration.cpp" line="679"/>
+        <location filename="../src/shellintegration.cpp" line="682"/>
         <source>Error %1</source>
         <translation>Fehler %1</translation>
     </message>
     <message>
-        <location filename="../src/shellintegration.cpp" line="689"/>
+        <location filename="../src/shellintegration.cpp" line="692"/>
         <source>No app is associated with this file.</source>
         <translation>Für diese Datei ist keine Anwendung zugeordnet.</translation>
     </message>
     <message>
-        <location filename="../src/shellintegration.cpp" line="705"/>
+        <location filename="../src/shellintegration.cpp" line="708"/>
         <source>Are you sure you want to permanently delete &quot;%1&quot;?</source>
         <translation>Möchten Sie &quot;%1&quot; endgültig löschen?</translation>
     </message>
     <message numerus="yes">
-        <location filename="../src/shellintegration.cpp" line="707"/>
+        <location filename="../src/shellintegration.cpp" line="710"/>
         <source>Are you sure you want to permanently delete these %n items?</source>
         <translation>
             <numerusform>Möchten Sie dieses Element endgültig löschen?</numerusform>
@@ -789,17 +852,17 @@ Sie haben möglicherweise keine Schreibberechtigung für &quot;%1&quot;.</transl
         </translation>
     </message>
     <message>
-        <location filename="../src/shellintegration.cpp" line="709"/>
+        <location filename="../src/shellintegration.cpp" line="712"/>
         <source>Delete permanently</source>
         <translation>Endgültig löschen</translation>
     </message>
     <message>
-        <location filename="../src/shellintegration.cpp" line="799"/>
+        <location filename="../src/shellintegration.cpp" line="802"/>
         <source>Properties</source>
         <translation>Eigenschaften</translation>
     </message>
     <message>
-        <location filename="../src/shellintegration.cpp" line="800"/>
+        <location filename="../src/shellintegration.cpp" line="803"/>
         <source>%1
 
 Size: %2 bytes

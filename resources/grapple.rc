@@ -13,7 +13,7 @@ BEGIN
     BEGIN
         BLOCK "040704B0"
         BEGIN
-            VALUE "FileDescription", "Grapple - Dateimanager"
+            VALUE "FileDescription", "Grapple"
             VALUE "FileVersion", "1.0.0"
             VALUE "LegalCopyright", "Copyright (c) 2026 Thomas Pinske. MIT License."
             VALUE "ProductName", "Grapple"

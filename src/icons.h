@@ -41,6 +41,10 @@ enum class Id {
     SystemFiles,
     NavigationPane,
     Language,
+    PinToTaskbar,
+    UnpinFromTaskbar,
+    AddToStartMenu,
+    RemoveFromStartMenu,
     KeyboardShortcuts,
     About,
     AboutQt, // exception: Qt logo from the resources of Qt, not a Fluent icon

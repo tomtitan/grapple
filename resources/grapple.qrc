@@ -5,6 +5,12 @@
     <!-- Fluent UI System Icons, Copyright (c) 2020 Microsoft Corporation, MIT License
          (see icons/fluent/README.md and icons/fluent/LICENSE) -->
     <qresource prefix="/icons/fluent">
+        <file alias="ic_fluent_apps_add_in_16_regular.svg">icons/fluent/ic_fluent_apps_add_in_16_regular.svg</file>
+        <file alias="ic_fluent_apps_add_in_20_regular.svg">icons/fluent/ic_fluent_apps_add_in_20_regular.svg</file>
+        <file alias="ic_fluent_apps_add_in_24_regular.svg">icons/fluent/ic_fluent_apps_add_in_24_regular.svg</file>
+        <file alias="ic_fluent_apps_add_in_off_16_regular.svg">icons/fluent/ic_fluent_apps_add_in_off_16_regular.svg</file>
+        <file alias="ic_fluent_apps_add_in_off_20_regular.svg">icons/fluent/ic_fluent_apps_add_in_off_20_regular.svg</file>
+        <file alias="ic_fluent_apps_add_in_off_24_regular.svg">icons/fluent/ic_fluent_apps_add_in_off_24_regular.svg</file>
         <file alias="ic_fluent_apps_list_20_filled.svg">icons/fluent/ic_fluent_apps_list_20_filled.svg</file>
         <file alias="ic_fluent_apps_list_24_filled.svg">icons/fluent/ic_fluent_apps_list_24_filled.svg</file>
         <file alias="ic_fluent_apps_list_detail_20_filled.svg">icons/fluent/ic_fluent_apps_list_detail_20_filled.svg</file>
@@ -76,6 +82,12 @@
         <file alias="ic_fluent_panel_left_16_regular.svg">icons/fluent/ic_fluent_panel_left_16_regular.svg</file>
         <file alias="ic_fluent_panel_left_20_regular.svg">icons/fluent/ic_fluent_panel_left_20_regular.svg</file>
         <file alias="ic_fluent_panel_left_24_regular.svg">icons/fluent/ic_fluent_panel_left_24_regular.svg</file>
+        <file alias="ic_fluent_pin_16_regular.svg">icons/fluent/ic_fluent_pin_16_regular.svg</file>
+        <file alias="ic_fluent_pin_20_regular.svg">icons/fluent/ic_fluent_pin_20_regular.svg</file>
+        <file alias="ic_fluent_pin_24_regular.svg">icons/fluent/ic_fluent_pin_24_regular.svg</file>
+        <file alias="ic_fluent_pin_off_16_regular.svg">icons/fluent/ic_fluent_pin_off_16_regular.svg</file>
+        <file alias="ic_fluent_pin_off_20_regular.svg">icons/fluent/ic_fluent_pin_off_20_regular.svg</file>
+        <file alias="ic_fluent_pin_off_24_regular.svg">icons/fluent/ic_fluent_pin_off_24_regular.svg</file>
         <file alias="ic_fluent_rename_16_regular.svg">icons/fluent/ic_fluent_rename_16_regular.svg</file>
         <file alias="ic_fluent_rename_20_regular.svg">icons/fluent/ic_fluent_rename_20_regular.svg</file>
         <file alias="ic_fluent_rename_24_regular.svg">icons/fluent/ic_fluent_rename_24_regular.svg</file>

@@ -3,12 +3,16 @@
 
 #include "localization.h"
 #include "mainwindow.h"
+#include "windowsintegration.h"
 
 #include <QApplication>
 #include <QIcon>
 
 int main(int argc, char *argv[])
 {
+    // Before any window exists: taskbar buttons, Start menu entry and taskbar pins are matched by it.
+    WindowsIntegration::applyAppUserModelId();
+
     QApplication app(argc, argv);
     QApplication::setOrganizationName(QStringLiteral("TomTitan"));
     QApplication::setOrganizationDomain(QStringLiteral("pinske.org"));

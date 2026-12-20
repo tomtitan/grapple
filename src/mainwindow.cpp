@@ -13,6 +13,7 @@
 #include "navigationpane.h"
 #include "pathutil.h"
 #include "thumbnailprovider.h"
+#include "windowsintegration.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -290,6 +291,12 @@ void MainWindow::createActions()
     m_actReloadFavorites = new QAction(tr("&Reload Quick access"), this);
     connect(m_actReloadFavorites, &QAction::triggered, this, &MainWindow::loadFavorites);
 
+    // Windows integration: text and icon follow the current state (updateWindowsIntegrationActions()).
+    m_actStartMenu = new QAction(this);
+    connect(m_actStartMenu, &QAction::triggered, this, &MainWindow::toggleStartMenuEntry);
+    m_actPinToTaskbar = new QAction(this);
+    connect(m_actPinToTaskbar, &QAction::triggered, this, &MainWindow::togglePinToTaskbar);
+
     // Sorting
     auto *sortGroup = new QActionGroup(this);
     for (int c = 0; c < FolderModel::ColumnCount; ++c) {
@@ -494,6 +501,15 @@ void MainWindow::createMenus()
     go->addAction(m_actAddress);
     go->addSeparator();
     go->addAction(m_actReloadFavorites);
+
+    // Commands that integrate Grapple into Windows. Their state can change outside of Grapple
+    // (taskbar context menu, Start menu), so it is read each time the menu opens.
+    if (WindowsIntegration::isSupported()) {
+        QMenu *tools = menuBar()->addMenu(tr("&Tools"));
+        tools->addAction(m_actStartMenu);
+        tools->addAction(m_actPinToTaskbar);
+        connect(tools, &QMenu::aboutToShow, this, &MainWindow::updateWindowsIntegrationActions);
+    }
 
     QMenu *help = menuBar()->addMenu(tr("&Help"));
     help->addAction(Icons::icon(Icons::Id::KeyboardShortcuts), tr("&Keyboard shortcuts"), this, &MainWindow::showShortcutHelp);
@@ -1669,6 +1685,65 @@ void MainWindow::showThirdPartyLicenses()
     layout->addWidget(buttons);
     dlg.resize(QSize(640, 560).boundedTo(screen()->availableSize() * 0.9));
     dlg.exec();
+}
+
+// ---------------------------------------------------------------------------
+// Windows integration (menu "Tools")
+
+void MainWindow::updateWindowsIntegrationActions()
+{
+    const bool inStartMenu = WindowsIntegration::isInStartMenu();
+    m_actStartMenu->setText(inStartMenu ? tr("Remove from &Start menu") : tr("Add to &Start menu"));
+    m_actStartMenu->setIcon(Icons::icon(inStartMenu ? Icons::Id::RemoveFromStartMenu : Icons::Id::AddToStartMenu));
+
+    const bool pinned = WindowsIntegration::isPinnedToTaskbar();
+    m_actPinToTaskbar->setText(pinned ? tr("Un&pin from taskbar") : tr("&Pin to taskbar"));
+    m_actPinToTaskbar->setIcon(Icons::icon(pinned ? Icons::Id::UnpinFromTaskbar : Icons::Id::PinToTaskbar));
+}
+
+void MainWindow::toggleStartMenuEntry()
+{
+    const bool add = !WindowsIntegration::isInStartMenu();
+    if (!WindowsIntegration::setInStartMenu(add)) {
+        QMessageBox::warning(this, QStringLiteral("Grapple"),
+                             add ? tr("Grapple could not be added to the Start menu.")
+                                 : tr("Grapple could not be removed from the Start menu."));
+    }
+    updateWindowsIntegrationActions();
+}
+
+void MainWindow::togglePinToTaskbar()
+{
+    if (WindowsIntegration::isPinnedToTaskbar()) {
+        if (!WindowsIntegration::unpinFromTaskbar()) {
+            QMessageBox::warning(this, QStringLiteral("Grapple"),
+                                 tr("Grapple could not be unpinned from the taskbar.\n\n"
+                                    "Right-click the Grapple button on the taskbar and choose \"Unpin from taskbar\"."));
+        }
+        updateWindowsIntegrationActions();
+        return;
+    }
+
+    // Windows asks the user to confirm; the result arrives asynchronously. Windows only allows
+    // this for an unpackaged program with a Start menu entry (separate command, not added here).
+    if (WindowsIntegration::canRequestPinToTaskbar()
+        && WindowsIntegration::requestPinToTaskbar(this, [this](bool) { updateWindowsIntegrationActions(); }))
+        return;
+
+    // No TaskbarManager prompt possible (no Start menu entry, older Windows, group policy, ...):
+    // try the undocumented way, else explain the remedies.
+    if (!WindowsIntegration::pinToTaskbarDirectly()) {
+        const QString manual = tr("Right-click the Grapple button on the taskbar and choose \"Pin to taskbar\".");
+        const QString text = WindowsIntegration::isInStartMenu()
+            // Windows needs a few seconds to recognize a newly added Start menu entry.
+            ? tr("Windows does not let Grapple pin itself to the taskbar at the moment. If Grapple has just been "
+                 "added to the Start menu, wait a few seconds and try again.") + QStringLiteral("\n\n") + manual
+            : tr("Windows only lets Grapple pin itself to the taskbar if it has an entry in the Start menu. "
+                 "Choose \"Add to Start menu\" in the Tools menu and try again.\n\n"
+                 "Alternatively: %1").arg(manual);
+        QMessageBox::information(this, QStringLiteral("Grapple"), text);
+    }
+    updateWindowsIntegrationActions();
 }
 
 // ---------------------------------------------------------------------------

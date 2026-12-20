@@ -45,6 +45,10 @@ themselves are not modified.
 | Menu: Protected system files | `shield_lock` | regular | 16, 20, 24 |
 | Menu: Navigation pane | `panel_left` | regular | 16, 20, 24 |
 | Menu: Language | `local_language` | regular | 16, 20, 24 |
+| Menu: Pin to taskbar | `pin` | regular | 16, 20, 24 |
+| Menu: Unpin from taskbar | `pin_off` | regular | 16, 20, 24 |
+| Menu: Add to Start menu | `apps_add_in` | regular | 16, 20, 24 |
+| Menu: Remove from Start menu | `apps_add_in_off` | regular | 16, 20, 24 |
 | Menu: Keyboard shortcuts | `keyboard` | regular | 16, 20, 24 |
 | Menu: About Grapple | `info` | regular | 16, 20, 24 |
 | Menu: Third-party licenses | `certificate` | regular | 16, 20, 24 |

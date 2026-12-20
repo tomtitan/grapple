@@ -130,6 +130,11 @@ private:
     void createLanguageMenu(QMenu *menu);
     void changeLanguage(const QString &code);
 
+    // Windows integration (menu "Tools")
+    void updateWindowsIntegrationActions();
+    void toggleStartMenuEntry();
+    void togglePinToTaskbar();
+
     // Data
     ThumbnailProvider *m_thumbnails = nullptr;
     FolderModel *m_model = nullptr;
@@ -195,6 +200,8 @@ private:
     QAction *m_actShowSystem = nullptr;
     QAction *m_actNavPane = nullptr;
     QAction *m_actReloadFavorites = nullptr;
+    QAction *m_actStartMenu = nullptr;
+    QAction *m_actPinToTaskbar = nullptr;
     QList<QAction *> m_sortColumnActions;
     QAction *m_actSortAsc = nullptr;
     QAction *m_actSortDesc = nullptr;

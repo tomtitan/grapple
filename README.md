@@ -44,6 +44,15 @@ It is written in C++17 with Qt<sup>®</sup> 6 Widgets and integrates directly wi
 - Rename (`F2`), New folder (`Ctrl+Shift+N`), Properties (`Alt+Enter`), Copy as path (`Ctrl+Shift+C`).
 - Automatic refresh when the folder content changes.
 
+### Windows integration
+The *Tools* menu collects the commands that integrate Grapple into Windows.
+- **Add to Start menu / Remove from Start menu:** creates or removes the shortcut `Grapple.lnk` to the running `Grapple.exe` in your Start menu (*All apps*), like an installer would. Grapple does not need an installer, so this is optional; it is required for offering to pin Grapple to the taskbar (see below).
+- **Pin to taskbar / Unpin from taskbar:** pins Grapple to the Windows taskbar or removes the pin. Both entries show the current state each time the menu opens, so they also reflect changes made directly on the taskbar or in the Start menu.
+  - *Pin to taskbar* uses the Windows pinning API (`TaskbarManager`): Windows shows its own prompt, and you confirm the pin there. Windows only allows this for programs with a Start menu entry: if pinning fails, choose *Add to Start menu* first and try again. Windows needs a few seconds to recognize a new Start menu entry; pinning right after adding it fails, so wait a moment before you pin. The two commands are independent; pinning never adds the Start menu entry by itself. The API is available for desktop programs since Windows 11 builds 26100.7705 / 26200.7705 (KB5074105); earlier versions require an access token from Microsoft. If Windows does not allow the prompt (no Start menu entry, older Windows, group policy, notifications turned off), Grapple explains the remedies: add Grapple to the Start menu (if it has no entry yet), or pin it manually: right-click the Grapple button on the taskbar and choose *Pin to taskbar*.
+  - Windows adds a new pin at the end of the taskbar; drag the button to the first position if you want it there.
+  - Grapple identifies itself to Windows with the AppUserModelID `TomTitan.Grapple`, so the running window, the Start menu entry and the pin belong together. A pin created before this ID existed may show up as a separate button next to the running Grapple; unpin it and pin Grapple again.
+  - Start menu entry and pin refer to the current location of `Grapple.exe`; add and pin again after moving the program.
+
 ### Languages
 - User interface in **English**, **German** and **French**, including the standard texts of Qt (dialog buttons, key names).
 - On start Grapple uses the Windows display language; if it is not available, English.
@@ -223,6 +232,7 @@ grapple/
 | `navigationpane.*` | Left pane: collapsible "Quick Access" list (height fits content, restored on start) above the "This PC" tree |
 | `directoryreader.*` | Folder enumeration incl. Windows attributes (`FindFirstFileExW`), type names, drives |
 | `shellintegration.*` | Windows Shell: context menus (`IContextMenu2/3`, "Unpin from Quick Access" for pinned folders in every view), Recycle Bin / copy (`SHFileOperationW`), open, properties, Quick Access, clipboard |
+| `windowsintegration.*` | Windows integration (menu *Tools*): AppUserModelID, Start menu entry, taskbar pin (`TaskbarManager`, unpin via the internal pin list) |
 | `thumbnailprovider.*` | Asynchronous image thumbnails (thread pool) with cache |
 | `addressbar.*` | Breadcrumb address bar |
 | `fileviews.*` | Details / List / Icons views, rename editor |

@@ -194,6 +194,10 @@ QIcon createIcon(Icons::Id id)
     case Icons::Id::SystemFiles:       return make("shield_lock", Style::Regular, s16to24);
     case Icons::Id::NavigationPane:    return make("panel_left", Style::Regular, s16to24);
     case Icons::Id::Language:          return make("local_language", Style::Regular, s16to24);
+    case Icons::Id::PinToTaskbar:      return make("pin", Style::Regular, s16to24);
+    case Icons::Id::UnpinFromTaskbar:  return make("pin_off", Style::Regular, s16to24);
+    case Icons::Id::AddToStartMenu:    return make("apps_add_in", Style::Regular, s16to24);
+    case Icons::Id::RemoveFromStartMenu: return make("apps_add_in_off", Style::Regular, s16to24);
     case Icons::Id::KeyboardShortcuts: return make("keyboard", Style::Regular, s16to24);
     case Icons::Id::About:             return make("info", Style::Regular, s16to24);
     // The Qt logo (trademark of The Qt Company) as shown by QMessageBox::aboutQt(). It is a
