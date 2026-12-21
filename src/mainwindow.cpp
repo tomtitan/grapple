@@ -670,7 +670,10 @@ void MainWindow::saveSettings()
     s.setValue(QStringLiteral("group/column"), m_model->groupColumn());
     s.setValue(QStringLiteral("view/iconSize"), m_iconSize);
     s.setValue(QStringLiteral("view/mode"), int(m_viewMode));
-    s.setValue(QStringLiteral("location/last"), m_current);
+    // The folder to start in next time: the last one that could be read. A folder that is
+    // still loading or not available (network drive, VPN) would only delay the next start.
+    if (m_hasLastLoaded)
+        s.setValue(QStringLiteral("location/last"), m_lastLoaded);
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
@@ -760,6 +763,8 @@ void MainWindow::onLoadFinished(const QString &path, bool ok, bool driveRestored
         // Otherwise the view shows why the folder is not available (updateOverlays()).
         return;
     }
+    m_lastLoaded = m_current;
+    m_hasLastLoaded = true;
     m_fallbacks.clear();
     m_typedPending = false;
     m_watcher->watch(m_current);

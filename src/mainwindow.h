@@ -195,6 +195,8 @@ private:
     QList<int> m_favoritePinned;     // per item: -1 = not answered yet, 0 = no, 1 = pinned
     bool m_refreshTreeOnLoad = false;
     QStringList m_fallbacks;         // locations to try if m_current cannot be read
+    bool m_hasLastLoaded = false;    // a folder has been read in this window
+    QString m_lastLoaded;            // ... the most recent one ("" = This PC), saved as start folder
     bool m_typedPending = false;     // navigation from the address bar, not yet known to be a folder
     QString m_typedText;             // ... what the user entered
     QString m_typedPrevious;         // ... and the state to return to if it is none
