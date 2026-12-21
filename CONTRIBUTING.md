@@ -27,6 +27,10 @@ Please describe the use case, not only the desired solution.
 
 Grapple is released under the [MIT License](LICENSE). You are free to fork the project and adapt it to your needs.
 
+## Code of Conduct
+
+Please be respectful to everyone. See the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Response times
 
 As this is a spare-time project, I cannot guarantee that feature requests will be implemented or that bugs will be
