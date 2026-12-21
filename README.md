@@ -212,6 +212,7 @@ Settings (view mode, sorting, columns, window geometry, last folder, language) a
 
 ```
 grapple/
+├── .github/ISSUE_TEMPLATE/ Issue forms: bug report, feature request, translation
 ├── CMakeLists.txt
 ├── build.cmd               Build script (Qt + llvm-mingw + Ninja)
 ├── CONTRIBUTING.md         How to report bugs and request features
@@ -253,7 +254,7 @@ grapple/
 Found a bug or have an idea for an improvement? Please open an issue on GitHub:
 <https://github.com/tomtitan/grapple/issues>
 
-Before opening a new issue, please check whether it has already been reported. A helpful bug report includes:
+Issue forms for bug reports, feature requests and translations guide you through the details. Before opening a new issue, please check whether it has already been reported. A helpful bug report includes:
 
 - Grapple version (*Help → About Grapple*)
 - Windows version (e.g. Windows 11 24H2)

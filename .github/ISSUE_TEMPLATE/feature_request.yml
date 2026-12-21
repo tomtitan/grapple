@@ -1,0 +1,54 @@
+name: Feature request
+description: Suggest a new feature or an improvement.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome! Grapple is a spare-time project, so I cannot promise that a request will be implemented.
+        Please check the [existing issues](https://github.com/tomtitan/grapple/issues?q=is%3Aissue) first.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched the existing issues and this has not been requested yet.
+          required: true
+  - type: textarea
+    id: usecase
+    attributes:
+      label: Use case
+      description: What do you want to achieve, and what is difficult or impossible today? Please describe the problem, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: How could Grapple support this? Menu entry, shortcut, setting, ... If Windows Explorer or another file manager does it, please say how.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and workarounds
+      description: What do you do instead today? Have you considered other solutions?
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Navigation (address bar, tree, Quick access, history)
+        - Folder views (Details, List, Icons, sorting, grouping)
+        - File operations (copy, move, delete, rename, drag & drop)
+        - Context menus and Windows Shell integration
+        - Windows integration (Start menu, taskbar)
+        - Appearance (themes, icons)
+        - Languages
+        - Other
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Mockups, screenshots, links.

@@ -1,0 +1,42 @@
+name: Translation
+description: Report a wrong or missing translation, or offer a new language.
+title: "[Translation] "
+labels: ["translation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Grapple is available in English, German and French. English is the source language.
+        New languages can be added without rebuilding Grapple, see [External translations](https://github.com/tomtitan/grapple#external-translations) in the README.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is this about?
+      options:
+        - Wrong or unclear text in an existing translation
+        - Missing translation (English text shown instead)
+        - New language
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: Language
+      placeholder: "German / French / Spanish ..."
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: |
+        For wrong or missing texts: where does the text appear (menu, dialog, ...), what does it say now, and what should it say?
+        For a new language: please say whether you can provide the translation yourself.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Grapple version
+      description: Shown under *Help → About Grapple*.
+      placeholder: "1.0.0"

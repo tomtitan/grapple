@@ -1,0 +1,108 @@
+name: Bug report
+description: Something in Grapple does not work as expected (crash, wrong behavior, freeze, display problem).
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a problem! Grapple is a spare-time project, so please give as much detail as you can.
+        Please check the [existing issues](https://github.com/tomtitan/grapple/issues?q=is%3Aissue) first.
+        **Security vulnerabilities must not be reported here**, see the [security policy](https://github.com/tomtitan/grapple/security/policy).
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched the existing issues and this problem has not been reported yet.
+          required: true
+        - label: The problem still occurs in the latest release of Grapple.
+          required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A short description of the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the folder ...
+        2. Right-click ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen? If Windows Explorer behaves differently, please say how.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Grapple version
+      description: Shown under *Help → About Grapple*.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Win+R and run `winver`.
+      placeholder: "Windows 11 24H2 (build 26100.xxxx)"
+    validations:
+      required: true
+  - type: dropdown
+    id: location
+    attributes:
+      label: Where does it happen?
+      description: Slow or unreachable locations often behave differently. Select all that apply.
+      multiple: true
+      options:
+        - Local drive
+        - Removable drive (USB)
+        - Network drive or UNC path
+        - Cloud folder (OneDrive, SharePoint)
+        - VPN connection
+        - This PC / Quick access / navigation tree
+        - Not location-specific
+  - type: dropdown
+    id: view
+    attributes:
+      label: View
+      multiple: true
+      options:
+        - Details
+        - List
+        - Icons
+        - Not view-specific
+  - type: dropdown
+    id: theme
+    attributes:
+      label: Windows theme
+      options:
+        - Light
+        - Dark
+        - Not relevant
+  - type: input
+    id: language
+    attributes:
+      label: Display language
+      description: Language of Grapple (*View → Language*) and of Windows, if it matters.
+      placeholder: "English / German / French / ..."
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or logs
+      description: Drag images into this field. Crash messages and error texts are welcome as text.
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Shell extensions you use (e.g. TortoiseGit, 7-Zip), antivirus software, multiple monitors, high DPI scaling, ...
