@@ -43,9 +43,9 @@ struct ContextMenuResult
         Unsupported, // no shell context menu available -> caller shows its own menu
         Cancelled,
         Executed,    // a shell command was executed
-        Rename,      // user chose "Umbenennen" -> caller starts inline editing
-        Navigate,    // "Öffnen" on a folder -> caller navigates into it
-        NewWindow,   // "In neuem Fenster öffnen"
+        Rename,      // user chose "Rename" -> caller starts inline editing
+        Navigate,    // "Open" on a folder -> caller navigates into it
+        NewWindow,   // "Open in new window"
         Extra        // one of the extra entries was chosen (extraId)
     };
     Kind kind = Cancelled;
@@ -55,8 +55,8 @@ struct ContextMenuResult
 
 // Classic Explorer context menu for one or more items (all in the same folder).
 // 'atCursor' uses the current mouse position, otherwise 'globalPos' (logical Qt coordinates).
-// For a single folder pinned to Quick Access "An Schnellzugriff anheften" is replaced by
-// "Vom Schnellzugriff lösen" (see isPinnedToQuickAccess()).
+// For a single folder pinned to Quick Access "Pin to Quick access" is replaced by
+// "Unpin from Quick access" (see isPinnedToQuickAccess()).
 ContextMenuResult showItemMenu(QWidget *owner, const QStringList &paths, const QPoint &globalPos,
                                bool atCursor, bool canRename,
                                const QList<MenuEntry> &extraTop = {});
@@ -65,8 +65,8 @@ ContextMenuResult showItemMenu(QWidget *owner, const QStringList &paths, const Q
 ContextMenuResult showBackgroundMenu(QWidget *owner, const QString &folder, const QPoint &globalPos,
                                      bool atCursor, const QList<MenuEntry> &extraTop);
 
-// Must be called from the owner's nativeEvent() so that shell sub menus ("Senden an",
-// "Öffnen mit", "Neu") are populated while a context menu is shown.
+// Must be called from the owner's nativeEvent() so that shell sub menus ("Send to",
+// "Open with", "New") are populated while a context menu is shown.
 bool handleNativeMenuMessage(void *message, qintptr *result);
 
 // Drives coming and going (USB, network drives, VPN): watchDriveChanges() asks the shell to

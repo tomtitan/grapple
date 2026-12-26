@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 Thomas Pinske
+// SPDX-License-Identifier: MIT
+
+// Keep the version numbers here and in grapple.manifest in sync with project() in CMakeLists.txt.
+
 #include <windows.h>
 
 IDI_ICON1 ICON "grapple.ico"

@@ -24,7 +24,7 @@ struct FileEntry
     QString displayName;   // what is shown; equals name except for drives
     QString path;          // internal normalized path
     QString suffix;        // lower case extension without dot
-    QString typeName;      // e.g. "Textdokument", "Dateiordner"
+    QString typeName;      // e.g. "Text Document", "File folder"
     QDateTime modified;
     QDateTime created;
     qint64 size = -1;      // -1 for folders

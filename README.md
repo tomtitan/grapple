@@ -81,7 +81,6 @@ The *Tools* menu collects the commands that integrate Grapple into Windows.
 | `Ctrl+Shift+C` | Copy as path |
 | `Ctrl+Shift+1` / `2` / `3` | List / Details / Icons view |
 | `Ctrl+H` | Show/hide hidden items |
-| `Ctrl+W` | Close window |
 | `Ctrl+Mouse wheel` | Change icon size |
 | Mouse buttons 4/5 | Back / Forward |
 
@@ -89,17 +88,33 @@ All shortcuts are also listed in the app under *Help → Keyboard shortcuts*.
 
 ---
 
+## Installation
+
+1. Download the ZIP archive of the latest version from the
+   [Releases page](https://github.com/tomtitan/grapple/releases).
+2. Extract the whole archive into a folder of your choice. `Grapple.exe` needs the DLLs and subfolders next to it.
+3. Start `Grapple.exe`.
+
+There is no installer. Use the *Tools* menu to add Grapple to the Start menu or to pin it to the taskbar.
+To uninstall, remove these entries in the same menu, delete the folder and, if you like, the settings (see [Usage](#usage)).
+
+To build Grapple yourself, see [Building](#building).
+
+---
+
 ## Requirements
+
+To run Grapple you only need Windows 10 or 11 (64-bit). The other components are needed for building.
 
 | Component | Version |
 |---|---|
 | OS | Windows 10 or 11 (64-bit) |
-| Qt | 6.x with the Widgets and Svg modules (developed with Qt 6.12.0) |
+| Qt | 6.x with the Widgets and Svg modules (developed with Qt 6.12.1) |
 | Compiler | C++17 compiler for Windows; developed with **llvm-mingw** (Clang) |
 | CMake | 3.21 or newer |
 | Generator | Ninja (recommended) |
 
-Windows libraries linked: `shell32`, `ole32`, `oleaut32`, `uuid`, `shlwapi`, `comctl32`.
+Windows libraries linked: `shell32`, `ole32`, `oleaut32`, `uuid`, `shlwapi`, `comctl32`, `mpr`, `runtimeobject`.
 
 ---
 
@@ -116,20 +131,20 @@ The script configures, builds and deploys the application. It expects this tool 
 
 | Component | Path |
 |---|---|
-| Qt kit | `C:\workspaces\tools\qt\6.12.0\llvm-mingw_64` |
+| Kit for Qt | `C:\workspaces\tools\qt\6.12.1\llvm-mingw_64` |
 | Compiler | `C:\workspaces\tools\qt\Tools\llvm-mingw2217_64` (fallback `llvm-mingw1706_64`) |
 | CMake | `C:\workspaces\tools\qt\Tools\CMake_64` |
 | Ninja | `C:\workspaces\tools\qt\Tools\Ninja` |
 
 Adjust `TOOLS_ROOT`, `KIT_DIR` and `COMPILER_DIR` at the top of `build.cmd` if your Qt installation lives elsewhere.
 
-Output: `build\Release\Grapple.exe` (or `build\Debug\Grapple.exe`) together with the Qt DLLs (via `windeployqt`) and the llvm-mingw runtime (`libc++.dll`, `libunwind.dll`, `libwinpthread-1.dll`).
+Output: `build\Release\Grapple.exe` (or `build\Debug\Grapple.exe`) together with the Qt DLLs (via `windeployqt`) and the llvm-mingw runtime (`libc++.dll`, `libunwind.dll`, `libwinpthread-1.dll`) and the license texts.
 The translations (of Grapple and of Qt) are compiled into `Grapple.exe`; no `translations` folder is needed.
 
 ### Option 2: Qt Creator
 
 1. Open `CMakeLists.txt` in Qt Creator.
-2. Select the kit **"Desktop Qt 6.12.0 llvm-mingw 64-bit"** (or another Qt 6 kit).
+2. Select the kit **"Desktop Qt 6.12.1 llvm-mingw 64-bit"** (or another kit for Qt 6).
 3. Build and run.
 
 ### Option 3: Manual CMake
@@ -141,6 +156,7 @@ windeployqt --no-translations --no-system-d3d-compiler --no-opengl-sw build\Rele
 ```
 
 When building with llvm-mingw, also copy `libc++.dll`, `libunwind.dll` and `libwinpthread-1.dll` from the compiler's `bin` directory next to `Grapple.exe`.
+If you distribute the result, add `LICENSE`, `THIRD_PARTY_NOTICES.md` and the folder `licenses` as well.
 
 ### Translations
 
@@ -184,7 +200,7 @@ translations\
 To create a catalog, copy `translations/grapple_de.ts` (or run `lupdate` on the sources), set the `language`
 attribute in the `<TS>` tag, translate it with Qt Linguist and compile it with `lrelease`. For a new language,
 merge the translation of Qt in the same language so that dialog buttons and key names are translated as well
-(Qt ships `qtbase_<lang>.qm` in `<kit-path>\translations`, where `<kit-path>` is the Qt kit folder):
+(Qt ships `qtbase_<lang>.qm` in `<kit-path>\translations`, where `<kit-path>` is the folder of the kit for Qt):
 
 ```
 lrelease grapple_es.ts <kit-path>\translations\qtbase_es.qm -qm grapple_es.qm
@@ -203,7 +219,8 @@ Grapple.exe "C:\Path"        Opens the given folder
 Grapple.exe "This PC"        Opens "This PC" (the translated name, e.g. "Dieser PC", works as well)
 ```
 
-Settings (view mode, sorting, columns, window geometry, last folder, language) are stored in the registry under
+Settings (view mode, icon size, sorting, grouping, filters, columns, window geometry, last folder, language, and the
+pinned folders shown last) are stored in the registry under
 `HKCU\Software\TomTitan\Grapple`.
 
 ---
@@ -215,10 +232,13 @@ grapple/
 ├── .github/ISSUE_TEMPLATE/ Issue forms: bug report, feature request, translation
 ├── CMakeLists.txt
 ├── build.cmd               Build script (Qt + llvm-mingw + Ninja)
+├── CODE_OF_CONDUCT.md      Rules for GitHub Issues
 ├── CONTRIBUTING.md         How to report bugs and request features
 ├── LICENSE                 MIT License
 ├── README.md               This file
-├── THIRD_PARTY_NOTICES.md  Licenses of third-party components (Fluent UI System Icons, Qt)
+├── SECURITY.md             How to report security vulnerabilities
+├── THIRD_PARTY_NOTICES.md  Third-party components and their licenses
+├── licenses/               Full license texts of Qt and the compiler runtime, shipped with the binaries
 ├── resources/              Icon, application manifest, Windows resource file, Qt resources
 │   └── icons/fluent/       Fluent UI System Icons (Microsoft, MIT License), unchanged SVG files
 ├── src/                    Source code
@@ -262,6 +282,8 @@ Issue forms for bug reports, feature requests and translations guide you through
 - Expected and actual behavior
 - Screenshots, if applicable
 
+Please report security vulnerabilities privately, see [SECURITY.md](SECURITY.md).
+
 ---
 
 ## Project status
@@ -289,8 +311,8 @@ You are very welcome to contribute in other ways:
 Grapple is released under the [MIT License](LICENSE).
 
 Grapple uses [Qt 6](https://www.qt.io/), which is available under the LGPL v3. Qt is linked dynamically,
-so the Qt libraries can be replaced by the user. When distributing binaries, include the Qt license texts
-and state where the Qt source code can be obtained. Qt and the Qt logo are trademarks of The Qt Company Ltd.
+so the Qt libraries can be replaced by the user. When distributing binaries, include the license texts of Qt
+(folder [`licenses`](licenses/)) and state where the Qt source code can be obtained. Qt and the Qt logo are trademarks of The Qt Company Ltd.
 
 The toolbar and navigation icons are taken from the
 [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons),

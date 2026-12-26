@@ -1,7 +1,9 @@
 # Third-party notices
 
 Grapple itself is released under the MIT License (see `LICENSE`). It includes or uses the
-following third-party components, which are subject to their own licenses.
+following third-party components, which are subject to their own licenses. The full license texts
+that are not reproduced here are in the folder `licenses` of the source code and next to
+`Grapple.exe`.
 
 ## Fluent UI System Icons
 
@@ -39,12 +41,30 @@ SOFTWARE.
 
 - Version: Qt 6
 - Copyright (C) The Qt Company Ltd. and other contributors
-- License: GNU Lesser General Public License v3 (LGPL-3.0)
+- License: GNU Lesser General Public License v3 (LGPL-3.0), see `licenses/LGPL-3.0-only.txt` and
+  `licenses/GPL-3.0-only.txt` (the LGPL supplements the GPL)
 - Source code: <https://download.qt.io/official_releases/qt/>
-- Used as: application framework (modules Qt Core, Gui, Widgets, Svg), linked dynamically. The Qt
-  DLLs next to `Grapple.exe` can be replaced by the user. The full license texts are shown in
-  Grapple under *Help → About Qt* and are available at <https://www.gnu.org/licenses/lgpl-3.0.html>.
+- Used as: application framework (modules Qt Core, Gui, Widgets, Svg), linked dynamically. Plugins of
+  Qt also use Qt Network and come from Qt Image Formats (TIFF, WebP and others). The DLLs of Qt next to `Grapple.exe` can be replaced by the user. The
+  standard texts of Qt in German and French (translations of Qt) are embedded in `Grapple.exe`.
+- Qt itself contains third-party code under its own licenses, listed at
+  <https://doc.qt.io/qt-6/licenses-used-in-qt.html>.
 - Qt and the Qt logo are trademarks of The Qt Company Ltd. The Qt logo shown next to
   *Help → About Qt* is not part of Grapple: it is loaded at runtime from the resources of Qt in
   `Qt6Widgets.dll` (the same image that the "About Qt" dialog of Qt displays) and is used only to
   refer to Qt.
+
+## LLVM runtime libraries (libc++, libunwind)
+
+- Copyright (c) the LLVM Project contributors
+- License: Apache License v2.0 with LLVM Exceptions, see `licenses/LLVM.txt`
+- Source: <https://github.com/llvm/llvm-project>
+- Used as: C++ runtime of the compiler llvm-mingw (`libc++.dll`, `libunwind.dll` next to `Grapple.exe`)
+
+## MinGW-w64 runtime and winpthreads
+
+- Copyright (c) the mingw-w64 project and other contributors
+- License: several permissive licenses, see `licenses/mingw-w64-runtime.txt` and
+  `licenses/winpthreads.txt` (MIT and BSD)
+- Source: <https://www.mingw-w64.org/>
+- Used as: C runtime support code linked into `Grapple.exe`, and `libwinpthread-1.dll` next to it

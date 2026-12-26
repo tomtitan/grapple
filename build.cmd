@@ -2,15 +2,15 @@
 rem SPDX-FileCopyrightText: 2026 Thomas Pinske
 rem SPDX-License-Identifier: MIT
 rem ---------------------------------------------------------------------------
-rem  Grapple - Build mit Qt 6.12.0 (llvm-mingw_64), CMake und Ninja
-rem  Aufruf:  build.cmd [Debug|Release]      (Standard: Release)
+rem  Grapple - Build with Qt 6.12.1 (llvm-mingw_64), CMake and Ninja
+rem  Usage:   build.cmd [Debug|Release]      (default: Release)
 rem ---------------------------------------------------------------------------
 setlocal
 
 set "TOOLS_ROOT=C:\workspaces\tools\qt"
-set "KIT_DIR=%TOOLS_ROOT%\6.12.0\llvm-mingw_64"
+set "KIT_DIR=%TOOLS_ROOT%\6.12.1\llvm-mingw_64"
 
-rem Neuesten passenden Compiler verwenden
+rem Use the newest suitable compiler
 set "COMPILER_DIR=%TOOLS_ROOT%\Tools\llvm-mingw2217_64"
 if not exist "%COMPILER_DIR%\bin" set "COMPILER_DIR=%TOOLS_ROOT%\Tools\llvm-mingw1706_64"
 
@@ -29,12 +29,12 @@ if errorlevel 1 goto :error
 cmake --build "%BUILD_DIR%" --parallel
 if errorlevel 1 goto :error
 
-rem Laufzeitbibliotheken von Qt neben die EXE kopieren
-rem (Uebersetzungen von Grapple und Qt sind als Ressource in der EXE, daher --no-translations)
+rem Copy the runtime libraries of Qt next to the EXE
+rem (the translations of Grapple and Qt are resources inside the EXE, hence --no-translations)
 windeployqt --no-translations --no-system-d3d-compiler --no-opengl-sw "%BUILD_DIR%\Grapple.exe"
 if errorlevel 1 goto :error
 
-rem Laufzeit von llvm-mingw (falls windeployqt sie nicht kopiert hat)
+rem Runtime of llvm-mingw (if windeployqt has not copied it)
 for %%F in (libc++.dll libunwind.dll libwinpthread-1.dll) do (
     if not exist "%BUILD_DIR%\%%F" (
         if exist "%COMPILER_DIR%\x86_64-w64-mingw32\bin\%%F" (
@@ -45,11 +45,19 @@ for %%F in (libc++.dll libunwind.dll libwinpthread-1.dll) do (
     )
 )
 
+rem License texts that have to accompany the binaries
+copy /y "%~dp0LICENSE" "%BUILD_DIR%\" >nul
+if errorlevel 1 goto :error
+copy /y "%~dp0THIRD_PARTY_NOTICES.md" "%BUILD_DIR%\" >nul
+if errorlevel 1 goto :error
+xcopy /y /i /q "%~dp0licenses" "%BUILD_DIR%\licenses" >nul
+if errorlevel 1 goto :error
+
 echo.
-echo Fertig: "%BUILD_DIR%\Grapple.exe"
+echo Done: "%BUILD_DIR%\Grapple.exe"
 exit /b 0
 
 :error
 echo.
-echo Build fehlgeschlagen.
+echo Build failed.
 exit /b 1

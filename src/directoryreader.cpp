@@ -54,7 +54,7 @@ struct RememberedDrive
     QString remote; // "\\server\share"
 };
 
-// Persistent network connections ("net use /persistent:yes", "Netzlaufwerk verbinden").
+// Persistent network connections ("net use /persistent:yes", "Map network drive").
 // They are stored in HKCU\Network and exist even when the share is not reachable;
 // GetLogicalDrives()/QDir::drives() only report them once they are connected.
 QVector<RememberedDrive> rememberedNetworkDrives()

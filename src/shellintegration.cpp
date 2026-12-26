@@ -83,8 +83,8 @@ IContextMenu3 *g_menu3 = nullptr;
 // Absolute ID lists of the pinned Quick Access items (key: lower case path), filled by
 // isPinnedToQuickAccess() in worker threads. ID lists are plain memory blocks and
 // can be used from any thread. A context menu created through these items offers
-// "Vom Schnellzugriff lösen"; one created through the file system parent folder only
-// "An Schnellzugriff anheften".
+// "Unpin from Quick access"; one created through the file system parent folder only
+// "Pin to Quick access".
 QMutex g_quickAccessMutex;
 QHash<QString, QByteArray> g_quickAccessIds;
 
@@ -230,7 +230,7 @@ UINT findVerb(HMENU menu, IContextMenu *cm, UINT first, UINT last, const char *v
     return 0;
 }
 
-// Replaces "An Schnellzugriff anheften" in 'menu' by "Vom Schnellzugriff lösen" taken from
+// Replaces "Pin to Quick access" in 'menu' by "Unpin from Quick access" taken from
 // the menu of the folder's Quick Access item ('qaCm', filled into 'qaMenu'). Returns false
 // if there is nothing to replace.
 bool replacePinEntry(HMENU menu, IContextMenu *cm, HMENU qaMenu, IContextMenu *qaCm)
@@ -250,7 +250,7 @@ bool replacePinEntry(HMENU menu, IContextMenu *cm, HMENU qaMenu, IContextMenu *q
 }
 
 // 'quickAccessCm' (optional): context menu of the item's Quick Access entry; used to offer
-// "Vom Schnellzugriff lösen" instead of "An Schnellzugriff anheften" for a pinned folder.
+// "Unpin from Quick access" instead of "Pin to Quick access" for a pinned folder.
 ContextMenuResult runMenu(QWidget *owner, IContextMenu *cm, POINT pt, UINT flags,
                           const QList<MenuEntry> &extraTop, bool interceptOpen, bool canRename,
                           const QString &directory, IContextMenu *quickAccessCm = nullptr)
@@ -554,7 +554,7 @@ ContextMenuResult showItemMenu(QWidget *owner, const QStringList &paths, const Q
     if (paths.size() == 1) {
         const QFileInfo fi(paths.first());
         singleFolder = fi.isDir();
-        // A pinned folder gets "Vom Schnellzugriff lösen" (only a hash lookup otherwise).
+        // A pinned folder gets "Unpin from Quick access" (only a hash lookup otherwise).
         if (singleFolder)
             quickAccessContextMenu(owner, paths.first(), quickAccessCm);
     }
@@ -678,7 +678,7 @@ bool openFile(quintptr parentWindow, const QString &path, QString *error)
         return true;
     const DWORD err = GetLastError();
     if (err == ERROR_NO_ASSOCIATION) {
-        // Let Windows ask which program should be used ("Öffnen mit").
+        // Let Windows ask which program should be used ("Open with").
         OPENASINFO oai{};
         oai.pcszFile = file.c_str();
         oai.oaifInFlags = OAIF_ALLOW_REGISTRATION | OAIF_REGISTER_EXT | OAIF_EXEC;
@@ -753,7 +753,7 @@ bool copyItems(QWidget *owner, const QStringList &paths, const QString &targetFo
         return false; // moving onto itself is a no-op
     FILEOP_FLAGS flags = FOF_ALLOWUNDO;
     if (sameFolder)
-        flags |= FOF_RENAMEONCOLLISION; // "Datei - Kopie.txt" like Explorer
+        flags |= FOF_RENAMEONCOLLISION; // "File - Copy.txt" like Explorer
     return runFileOperation(owner, move ? FO_MOVE : FO_COPY, paths, targetFolder, flags);
 #else
     Q_UNUSED(owner)
@@ -860,7 +860,7 @@ QList<QuickAccessItem> quickAccessFolders()
 bool isPinnedToQuickAccess(const QuickAccessItem &item)
 {
 #ifdef Q_OS_WIN
-    // Pinned items offer the verb "unpinfromhome" ("Von Schnellzugriff lösen"),
+    // Pinned items offer the verb "unpinfromhome" ("Unpin from Quick access"),
     // frequently used ones only "pintohome".
     ComPtr<IShellItem> shellItem;
     if (FAILED(SHCreateItemFromIDList(reinterpret_cast<PCIDLIST_ABSOLUTE>(item.idList.constData()),

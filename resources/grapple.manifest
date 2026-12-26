@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- SPDX-FileCopyrightText: 2026 Thomas Pinske
+     SPDX-License-Identifier: MIT -->
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity type="win32" name="Grapple" version="1.0.0.0" processorArchitecture="*"/>
-  <description>Grapple - Dateimanager</description>
+  <description>Grapple - File manager</description>
   <dependency>
     <dependentAssembly>
       <!-- Common Controls 6: modern look of shell dialogs and context menus -->

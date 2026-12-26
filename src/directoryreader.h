@@ -47,10 +47,10 @@ FileEntryList drives();
 // Returns false if 'rootPath' is no such drive or the connection failed.
 bool restoreNetworkDrive(const QString &rootPath, quintptr parentWindow);
 
-// Explorer-style type description ("Textdokument", "Dateiordner", ...). Cached per extension.
+// Explorer-style type description ("Text Document", "File folder", ...). Cached per extension.
 QString typeName(const QString &fileName, bool isDir);
 
-// Display name of a drive root, e.g. "Lokaler Datenträger (C:)", or the localized name of a
+// Display name of a drive root, e.g. "Local Disk (C:)", or the localized name of a
 // folder. Asks the shell (blocking); cached per path.
 QString driveDisplayName(const QString &rootPath);
 
