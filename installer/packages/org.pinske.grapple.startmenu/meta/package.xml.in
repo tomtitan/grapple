@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Thomas Pinske
+     SPDX-License-Identifier: MIT -->
+<Package>
+    <DisplayName>Start menu entry</DisplayName>
+    <DisplayName xml:lang="de">Eintrag im Startmenü</DisplayName>
+    <DisplayName xml:lang="fr">Entrée du menu Démarrer</DisplayName>
+    <Description>Adds Grapple to the Start menu. Also needed to pin Grapple to the taskbar from its Tools menu.</Description>
+    <Description xml:lang="de">Fügt Grapple zum Startmenü hinzu. Auch nötig, um Grapple über das Menü „Extras“ an die Taskleiste anzuheften.</Description>
+    <Description xml:lang="fr">Ajoute Grapple au menu Démarrer. Également nécessaire pour épingler Grapple à la barre des tâches depuis son menu « Outils ».</Description>
+    <Version>@PROJECT_VERSION@</Version>
+    <ReleaseDate>@GRAPPLE_RELEASE_DATE@</ReleaseDate>
+    <Default>true</Default>
+    <Dependencies>org.pinske.grapple.app</Dependencies>
+    <SortingPriority>50</SortingPriority>
+    <Script>installscript.qs</Script>
+</Package>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Thomas Pinske
+     SPDX-License-Identifier: MIT -->
+<Installer>
+    <Name>Grapple</Name>
+    <Version>@PROJECT_VERSION@</Version>
+    <Title>Grapple</Title>
+    <Publisher>Thomas Pinske</Publisher>
+    <ProductUrl>https://github.com/tomtitan/grapple</ProductUrl>
+    <InstallerApplicationIcon>grapple</InstallerApplicationIcon>
+    <InstallerWindowIcon>grapple.png</InstallerWindowIcon>
+    <Logo>logo.png</Logo>
+    <WizardStyle>Modern</WizardStyle>
+    <WizardDefaultWidth>900px</WizardDefaultWidth>
+    <WizardDefaultHeight>540px</WizardDefaultHeight>
+    <!-- Only a default: controller.qs chooses the folder depending on the rights of the installer. -->
+    <TargetDir>@HomeDir@/AppData/Local/Programs/Grapple</TargetDir>
+    <!-- User names may contain any character. -->
+    <AllowNonAsciiCharacters>true</AllowNonAsciiCharacters>
+    <RunProgram>@TargetDir@/Grapple.exe</RunProgram>
+    <MaintenanceToolName>Uninstall</MaintenanceToolName>
+    <SupportsModify>false</SupportsModify>
+    <RepositorySettingsPageVisible>false</RepositorySettingsPageVisible>
+    <AllowRepositoriesForOfflineInstaller>false</AllowRepositoriesForOfflineInstaller>
+    <ControlScript>controller.qs</ControlScript>
+</Installer>

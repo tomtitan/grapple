@@ -89,3 +89,24 @@ set_property(TARGET Grapple PROPERTY QT_EXCLUDE_SOURCES_FROM_TRANSLATION README.
 install(TARGETS Grapple RUNTIME DESTINATION .)
 install(FILES LICENSE THIRD_PARTY_NOTICES.md DESTINATION .)
 install(DIRECTORY licenses DESTINATION .)
+
+# Input of the Qt Installer Framework ("build.cmd installer"): version and date come from here.
+if(WIN32)
+    set(INSTALLER_DIR "${CMAKE_BINARY_DIR}/installer")
+    string(TIMESTAMP GRAPPLE_RELEASE_DATE "%Y-%m-%d")
+    # Variables of the installer framework, not of CMake: keep them unchanged.
+    set(HomeDir "@HomeDir@")
+    set(TargetDir "@TargetDir@")
+    configure_file(installer/config/config.xml.in "${INSTALLER_DIR}/config/config.xml" @ONLY)
+    configure_file(installer/config/controller.qs "${INSTALLER_DIR}/config/controller.qs" COPYONLY)
+    configure_file(resources/grapple.ico "${INSTALLER_DIR}/config/grapple.ico" COPYONLY)
+    configure_file(resources/grapple.png "${INSTALLER_DIR}/config/grapple.png" COPYONLY)
+    configure_file(installer/config/logo.png "${INSTALLER_DIR}/config/logo.png" COPYONLY)
+    foreach(package app startmenu)
+        set(meta "packages/org.pinske.grapple.${package}/meta")
+        configure_file("installer/${meta}/package.xml.in" "${INSTALLER_DIR}/${meta}/package.xml" @ONLY)
+        configure_file("installer/${meta}/installscript.qs" "${INSTALLER_DIR}/${meta}/installscript.qs" COPYONLY)
+    endforeach()
+    configure_file(LICENSE "${INSTALLER_DIR}/packages/org.pinske.grapple.app/meta/LICENSE.txt" COPYONLY)
+    file(WRITE "${INSTALLER_DIR}/version.txt" "${PROJECT_VERSION}\n") # for the file name of the installer
+endif()

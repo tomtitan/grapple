@@ -110,10 +110,18 @@ bool readShortcut(const QString &path, ShortcutInfo *info)
     return true;
 }
 
-QString startMenuShortcutPath()
+QString startMenuShortcutPath(bool allUsers)
 {
-    const QString programs = knownFolder(FOLDERID_Programs);
+    const QString programs = knownFolder(allUsers ? FOLDERID_CommonPrograms : FOLDERID_Programs);
     return programs.isEmpty() ? QString() : programs + QLatin1Char('/') + QString::fromWCharArray(kStartMenuShortcut);
+}
+
+// Whether the Start menu of the user or of all users has an entry for this Grapple.exe.
+// A "Grapple.lnk" of another copy of Grapple does not count: adding replaces it. Requires COM.
+bool hasStartMenuShortcut(bool allUsers)
+{
+    ShortcutInfo info;
+    return readShortcut(startMenuShortcutPath(allUsers), &info) && PathUtil::equals(info.target, exePath());
 }
 
 // Taskbar pin of Grapple in "User Pinned\TaskBar", or an empty string. Requires COM.
@@ -342,31 +350,34 @@ bool isInStartMenu()
 {
 #ifdef Q_OS_WIN
     const ComScope com;
-    ShortcutInfo info;
-    // A "Grapple.lnk" of another copy of Grapple does not count: adding replaces it.
-    return readShortcut(startMenuShortcutPath(), &info) && PathUtil::equals(info.target, exePath());
+    return hasStartMenuShortcut(false) || hasStartMenuShortcut(true);
 #else
     return false;
 #endif
 }
 
-bool setInStartMenu(bool add)
+bool setInStartMenu(bool add, bool allUsers)
 {
 #ifdef Q_OS_WIN
     const ComScope com;
-    const QString path = startMenuShortcutPath();
+    if (!add) {
+        bool ok = true;
+        for (const bool common : {false, true}) {
+            if (!hasStartMenuShortcut(common))
+                continue;
+            const std::wstring shortcut = PathUtil::toNative(startMenuShortcutPath(common)).toStdWString();
+            if (DeleteFileW(shortcut.c_str()))
+                SHChangeNotify(SHCNE_DELETE, SHCNF_PATHW, shortcut.c_str(), nullptr);
+            else
+                ok = false;
+        }
+        return ok;
+    }
+
+    const QString path = startMenuShortcutPath(allUsers);
     if (path.isEmpty())
         return false;
     const std::wstring nativePath = PathUtil::toNative(path).toStdWString();
-
-    if (!add) {
-        if (!isInStartMenu())
-            return true;
-        if (!DeleteFileW(nativePath.c_str()))
-            return false;
-        SHChangeNotify(SHCNE_DELETE, SHCNF_PATHW, nativePath.c_str(), nullptr);
-        return true;
-    }
 
     // Like the shortcut an installer creates (see "How to add shortcuts to the Start menu" and
     // "Application User Model IDs" in the Windows documentation).
@@ -401,6 +412,7 @@ bool setInStartMenu(bool add)
     return true;
 #else
     Q_UNUSED(add);
+    Q_UNUSED(allUsers);
     return false;
 #endif
 }

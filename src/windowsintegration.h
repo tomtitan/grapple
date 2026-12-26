@@ -24,11 +24,13 @@ QString appUserModelId();
 // Sets the AppUserModelID of the process. Must be called before the first window is created.
 void applyAppUserModelId();
 
-// Start menu entry: shortcut "Grapple.lnk" to this Grapple.exe in the user's Start menu
-// programs folder, carrying the AppUserModelID. Windows only lets an unpackaged program
-// request a taskbar pin if it has such an entry.
+// Start menu entry: shortcut "Grapple.lnk" to this Grapple.exe in the Start menu programs
+// folder of the user or of all users, carrying the AppUserModelID. Windows only lets an
+// unpackaged program request a taskbar pin if it has such an entry.
 bool isInStartMenu();
-bool setInStartMenu(bool add);
+// Adds the entry for the user or for all users (needs administrator rights), or removes it
+// wherever it is ('allUsers' is ignored then).
+bool setInStartMenu(bool add, bool allUsers = false);
 
 // Whether Grapple is pinned to the taskbar, i.e. "User Pinned\TaskBar" contains a shortcut
 // to this Grapple.exe or with Grapple's AppUserModelID. Fast (reads a few small .lnk files).

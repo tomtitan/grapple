@@ -68,3 +68,15 @@ SOFTWARE.
   `licenses/winpthreads.txt` (MIT and BSD)
 - Source: <https://www.mingw-w64.org/>
 - Used as: C runtime support code linked into `Grapple.exe`, and `libwinpthread-1.dll` next to it
+
+## Qt Installer Framework
+
+- Copyright (C) The Qt Company Ltd. and other contributors
+- License: GNU General Public License v3 with exceptions of The Qt Company, see
+  `licenses/GPL-3.0-only.txt`
+- Source code: <https://download.qt.io/official_releases/qt-installer-framework/> and
+  <https://github.com/qtproject/installer-framework>
+- Used as: setup program of Grapple and `Uninstall.exe` in the installation folder. These are separate
+  programs; `Grapple.exe` contains no code of the framework.
+- Contains libarchive, Copyright (c) 2003-2018 Tim Kientzle (BSD 2-Clause), and further third-party
+  code, listed in the documentation: <https://doc.qt.io/qtinstallerframework/>

@@ -47,7 +47,7 @@ It is written in C++17 with Qt<sup>®</sup> 6 Widgets and integrates directly wi
 
 ### Windows integration
 The *Tools* menu collects the commands that integrate Grapple into Windows.
-- **Add to Start menu / Remove from Start menu:** creates or removes the shortcut `Grapple.lnk` to the running `Grapple.exe` in your Start menu (*All apps*), like an installer would. Grapple does not need an installer, so this is optional; it is required for offering to pin Grapple to the taskbar (see below).
+- **Add to Start menu / Remove from Start menu:** creates or removes the shortcut `Grapple.lnk` to the running `Grapple.exe` in your Start menu (*All apps*), like the setup program does. Useful if you left out the entry during the installation or built Grapple yourself; it is required for offering to pin Grapple to the taskbar (see below). An entry that was installed for all users can only be removed with administrator rights.
 - **Pin to taskbar / Unpin from taskbar:** pins Grapple to the Windows taskbar or removes the pin. Both entries show the current state each time the menu opens, so they also reflect changes made directly on the taskbar or in the Start menu.
   - *Pin to taskbar* uses the Windows pinning API (`TaskbarManager`): Windows shows its own prompt, and you confirm the pin there. Windows only allows this for programs with a Start menu entry: if pinning fails, choose *Add to Start menu* first and try again. Windows needs a few seconds to recognize a new Start menu entry; pinning right after adding it fails, so wait a moment before you pin. The two commands are independent; pinning never adds the Start menu entry by itself. The API is available for desktop programs since Windows 11 builds 26100.7705 / 26200.7705 (KB5074105); earlier versions require an access token from Microsoft. If Windows does not allow the prompt (no Start menu entry, older Windows, group policy, notifications turned off), Grapple explains the remedies: add Grapple to the Start menu (if it has no entry yet), or pin it manually: right-click the Grapple button on the taskbar and choose *Pin to taskbar*.
   - Windows adds a new pin at the end of the taskbar; drag the button to the first position if you want it there.
@@ -90,13 +90,37 @@ All shortcuts are also listed in the app under *Help → Keyboard shortcuts*.
 
 ## Installation
 
-1. Download the ZIP archive of the latest version from the
+1. Download `Grapple-<version>-Setup.exe` from the
    [Releases page](https://github.com/tomtitan/grapple/releases).
-2. Extract the whole archive into a folder of your choice. `Grapple.exe` needs the DLLs and subfolders next to it.
-3. Start `Grapple.exe`.
+2. Start it and follow the pages: installation folder, components, license, installation.
+3. Grapple is then in the Start menu under *All apps*, unless you deselected *Start menu entry* on the component page.
 
-There is no installer. Use the *Tools* menu to add Grapple to the Start menu or to pin it to the taskbar.
-To uninstall, remove these entries in the same menu, delete the folder and, if you like, the settings (see [Usage](#usage)).
+The setup program decides by the way you start it for whom it installs. You can change the folder in both cases:
+
+| Start | Installed for | Default folder |
+|---|---|---|
+| Double-click | you only, no administrator rights needed | `%LOCALAPPDATA%\Programs\Grapple` |
+| Right-click → *Run as administrator* | all users | `C:\Program Files\Grapple` |
+
+The setup program is not digitally signed, so Windows may show a warning from SmartScreen
+(*More info → Run anyway*).
+
+**Update:** start the new setup program the same way as before. It offers to remove the installed version first; your
+settings are kept. Removing the installed version closes it if it is running.
+
+**Uninstall:** in Windows under *Settings → Apps → Installed apps*, or with `Uninstall.exe` in the installation folder.
+This removes the program and its Start menu entry. The settings in the registry stay (see [Usage](#usage)).
+Remove a taskbar pin before with *Tools → Unpin from taskbar*.
+
+**Unattended installation:**
+
+```
+Grapple-<version>-Setup.exe install --accept-licenses --confirm-command
+"<folder>\Uninstall.exe" purge --confirm-command
+```
+
+Add `--root <folder>` to the first command to choose another folder. To leave out the Start menu entry, use
+`install org.pinske.grapple.app --no-default-installations`.
 
 To build Grapple yourself, see [Building](#building).
 
@@ -125,6 +149,7 @@ Windows libraries linked: `shell32`, `ole32`, `oleaut32`, `uuid`, `shlwapi`, `co
 ```
 build.cmd            (Release)
 build.cmd Debug
+build.cmd installer  (Release and the setup program)
 ```
 
 The script configures, builds and deploys the application. It expects this tool layout:
@@ -140,6 +165,15 @@ Adjust `TOOLS_ROOT`, `KIT_DIR` and `COMPILER_DIR` at the top of `build.cmd` if y
 
 Output: `build\Release\Grapple.exe` (or `build\Debug\Grapple.exe`) together with the Qt DLLs (via `windeployqt`) and the llvm-mingw runtime (`libc++.dll`, `libunwind.dll`, `libwinpthread-1.dll`) and the license texts.
 The translations (of Grapple and of Qt) are compiled into `Grapple.exe`; no `translations` folder is needed.
+
+### Installer
+
+`build.cmd installer` also creates the setup program `build\Grapple-<version>-Setup.exe` with the Qt Installer Framework,
+expected in `C:\workspaces\tools\qt\Tools\QtInstallerFramework\4.11` (`IFW_DIR` in `build.cmd`).
+
+The sources are in `installer/`: `config/` describes the setup program and its pages, `packages/` the two components
+(program and Start menu entry). CMake inserts version and date and writes the result to `build\Release\installer`.
+The setup program itself is not part of the repository; publish it as an asset of a GitHub release.
 
 ### Option 2: Qt Creator
 
@@ -219,6 +253,13 @@ Grapple.exe "C:\Path"        Opens the given folder
 Grapple.exe "This PC"        Opens "This PC" (the translated name, e.g. "Dieser PC", works as well)
 ```
 
+The setup program uses two more commands, which work without a window (exit code 0 on success):
+
+```
+Grapple.exe --add-to-start-menu [--all-users]
+Grapple.exe --remove-from-start-menu
+```
+
 Settings (view mode, icon size, sorting, grouping, filters, columns, window geometry, last folder, language, and the
 pinned folders shown last) are stored in the registry under
 `HKCU\Software\TomTitan\Grapple`.
@@ -238,6 +279,7 @@ grapple/
 ├── README.md               This file
 ├── SECURITY.md             How to report security vulnerabilities
 ├── THIRD_PARTY_NOTICES.md  Third-party components and their licenses
+├── installer/              Sources of the setup program (Qt Installer Framework)
 ├── licenses/               Full license texts of Qt and the compiler runtime, shipped with the binaries
 ├── resources/              Icon, application manifest, Windows resource file, Qt resources
 │   └── icons/fluent/       Fluent UI System Icons (Microsoft, MIT License), unchanged SVG files
